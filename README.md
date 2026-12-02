@@ -189,7 +189,11 @@ group> = "<solid>" | "floor" }` (groups in `recipes/body.toml`). `motiongen/fit.
 capsule of flesh out of every box and the floor, each contact group on its surface, the pose's `assert` ranges as soft
 targets, as close to the source as that allows (PROX-style terms, Levenberg-Marquardt). `motiongen poses` prints the fit
 (penetration before -> after, contact gaps, how far it moved). A pose piece may name `furniture` instead of `solids`.
-Example: `recipes/auto-chain-links.toml` (the chair and bed chains, poses `*.auto` in `poses.toml`).
+Example: `recipes/auto-chain-links.toml` (the chair and bed chains, poses `*.auto` in `poses.toml`). Furniture so far: chair, stool, bench,
+bed, wall (lean back), counter (lean on the top). `trunk_pitch_deg` is unsigned (from the vertical): a lean back on a
+wall gets its direction from `foot_l_forward` / `foot_r_forward` asserts. First ambient batch (Scrib MQ23):
+`recipes/life-batch1.toml` (22 free-standing actions from and to the stand hub, two MQ9 rounds) and
+`recipes/life-furniture-links.toml` (wall, counter, bench, bed-edge chains).
 
 ## link: MotionBricks link pieces (MG8)
 

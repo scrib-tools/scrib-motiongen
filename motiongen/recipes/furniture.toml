@@ -24,9 +24,24 @@ solids = [{ name = "seat", min = [-0.18, 0.0, -0.18], max = [0.18, "surface", 0.
 id = "bench"  # 1.4 m long along X, sitter faces +Z
 params = { surface = 0.48 }
 solids = [{ name = "seat", min = [-0.7, 0.0, -0.18], max = [0.7, "surface", 0.18] }]
+spots = { sit = { x = 0.0, z = -0.03, yaw = 0 }, stand_front = { x = 0.0, z = 0.45, yaw = 0 } }  # MQ23: the chair's spots
 
 [[furniture]]
 id = "bed"  # 0.9 x 2.0 m, top at `surface`, head end toward +Z, entered from the left (-X) side
 params = { surface = 0.52 }
 solids = [{ name = "mattress", min = [-0.45, 0.0, -1.0], max = [0.45, "surface", 1.0] }]
 spots = { stand_left = { x = -0.75, z = 0.0, yaw = -90 }, sit_edge_left = { x = -0.30, z = 0.0, yaw = -90 }, sit_long = { x = -0.22, z = 0.05, yaw = 180 }, lie = { x = 0.0, z = 0.0, yaw = 180 } }
+
+# --- MQ23 first ambient batch (Scrib levels/life-actions.ron): a wall to lean on, a counter / bar, and the bench's
+# spots. Sizes: Guess (a house wall; Morrowind's counters and bars stand 0.9-1.0 m, the tier1 counter band is 0.94).
+
+[[furniture]]
+id = "wall"  # wall face along X at z = -0.22 behind the user's pelvis spot; the user stands with their back to it, facing +Z
+solids = [{ name = "wall", min = [-1.5, 0.0, -0.52], max = [1.5, 2.6, -0.22] }]
+spots = { lean = { x = 0.0, z = 0.0, yaw = 0 }, stand_front = { x = 0.0, z = 0.35, yaw = 0 } }
+
+[[furniture]]
+id = "counter"  # counter front face along X at z = `reach` in front of the user's pelvis spot, top at `surface`; user faces +Z
+params = { surface = 0.94, reach = 0.30 }
+solids = [{ name = "top", min = [-1.5, 0.0, "reach"], max = [1.5, "surface", "reach+0.60"] }]
+spots = { lean = { x = 0.0, z = 0.0, yaw = 0 }, stand_back = { x = 0.0, z = -0.25, yaw = 0 } }

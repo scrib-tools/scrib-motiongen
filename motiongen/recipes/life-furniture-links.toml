@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MQ23 first ambient batch, furniture stations (Scrib levels/life-actions.ron): enter / loop / exit pieces on automatic
+# key poses (poses.toml "MQ23"), the shape of auto-chain-links.toml (chair): stand spot -> furniture pose in one
+# MotionBricks segment, a breathing loop on the furniture pose (three keys, the same pose), and back. The game takes
+# the variant with the fewest frames over 2 cm inside the furniture, then the shallowest (a rule, as MQ22).
+
+[[pose_piece]]
+id = "lean.wall.enter.auto"
+keys = [
+  { pose = "pose:wall.stand.auto", name = "Start" },
+  { pose = "pose:wall.lean.auto", name = "Lean", tokens = [10, 14] },
+]
+furniture = "wall"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "lean.wall.loop.auto"
+keys = [
+  { pose = "pose:wall.lean.auto", name = "Start" },
+  { pose = "pose:wall.lean.auto", name = "Mid", tokens = 12 },
+  { pose = "pose:wall.lean.auto", name = "End", tokens = 14 },
+]
+furniture = "wall"
+
+[[pose_piece]]
+id = "lean.wall.exit.auto"
+keys = [
+  { pose = "pose:wall.lean.auto", name = "Start" },
+  { pose = "pose:wall.stand.auto", name = "Stand", tokens = [10, 14] },
+]
+furniture = "wall"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "lean.counter.enter.auto"
+keys = [
+  { pose = "pose:counter.stand.auto", name = "Start" },
+  { pose = "pose:counter.lean.auto", name = "Lean", tokens = [10, 14] },
+]
+params = { surface = 0.94, reach = 0.30 }
+furniture = "counter"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "lean.counter.loop.auto"
+keys = [
+  { pose = "pose:counter.lean.auto", name = "Start" },
+  { pose = "pose:counter.lean.auto", name = "Mid", tokens = 12 },
+  { pose = "pose:counter.lean.auto", name = "End", tokens = 14 },
+]
+params = { surface = 0.94, reach = 0.30 }
+furniture = "counter"
+
+[[pose_piece]]
+id = "lean.counter.exit.auto"
+keys = [
+  { pose = "pose:counter.lean.auto", name = "Start" },
+  { pose = "pose:counter.stand.auto", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.94, reach = 0.30 }
+furniture = "counter"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bench.front.b48.enter.auto"
+keys = [
+  { pose = "pose:bench.stand.front.auto", name = "Start" },
+  { pose = "pose:bench.sit.auto", name = "Sit", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+furniture = "bench"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bench.front.b48.loop.auto"
+keys = [
+  { pose = "pose:bench.sit.auto", name = "Start" },
+  { pose = "pose:bench.sit.auto", name = "Mid", tokens = 12 },
+  { pose = "pose:bench.sit.auto", name = "End", tokens = 14 },
+]
+params = { surface = 0.48 }
+furniture = "bench"
+
+[[pose_piece]]
+id = "seat.bench.front.b48.exit.auto"
+keys = [
+  { pose = "pose:bench.sit.auto", name = "Start" },
+  { pose = "pose:bench.stand.front.auto", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+furniture = "bench"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bed_edge.left.b52.enter.auto"
+keys = [
+  { pose = "pose:bed.stand.left.auto", name = "Start" },
+  { pose = "pose:bed.sit.edge.auto", name = "Sit", tokens = [10, 14] },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bed_edge.left.b52.loop.auto"
+keys = [
+  { pose = "pose:bed.sit.edge.auto", name = "Start" },
+  { pose = "pose:bed.sit.edge.auto", name = "Mid", tokens = 12 },
+  { pose = "pose:bed.sit.edge.auto", name = "End", tokens = 14 },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+
+[[pose_piece]]
+id = "seat.bed_edge.left.b52.exit.auto"
+keys = [
+  { pose = "pose:bed.sit.edge.auto", name = "Start" },
+  { pose = "pose:bed.stand.left.auto", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
