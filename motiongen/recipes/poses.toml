@@ -36,3 +36,33 @@ from = "clip:sit1/_kimodo/seat.chair.fidget/loop/seat.chair.fidget.loop.seat48.0
 place = { x = -0.22, z = 0.05, yaw = 180, y = 0.66 }  # long sit on the bed near its left edge, facing the foot end (-Z)
 assert = { lowest = [0.545, 0.75], trunk_pitch_deg = [0, 35], foot_l_height = [0.57, 0.66], foot_r_height = [0.57, 0.66], foot_l_forward = [0.55, 0.8] }
 notes = "mined (motiongen mine): a rejected chair take that sat on the floor holds a clean long-sit frame; the breakdown key between the bed edge and lying, so the legs swing over the mattress, not through it"
+
+# --- chair with a backrest, band 0.48 (BG-180) ------------------------------------------------------------------------
+# Slot frame: seat centre on the floor, seat 0.5 x 0.5 m, top at 0.48 m; the sitter faces +Z; the backrest is behind,
+# its front face at z = -0.17 (0.08 m deep, 0.48-0.98 m high), as `levels/life-lab.ron` chair-seat + chair-back.
+# Owner 2026-12-02 (ANIM-15 Q2): the AN26b Kimodo chair sit leans back too much and the body clips the backrest. The
+# sit.chair hub leans 23 deg back (chest 12.5 cm and head 12.6 cm behind the pelvis): sitting it at the seat centre
+# puts the head through the backrest.
+
+[[pose]]
+id = "chair.stand.front"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.35, yaw = 0 }  # back to the chair, calves ~0.05 m from the seat's front edge
+assert = { lowest = [-0.01, 0.04], trunk_pitch_deg = [0, 10] }
+notes = "stand.idle placed only: still the hub"
+
+[[pose]]
+id = "chair.sit.b48"
+from = "hub:sit.chair"
+place = { x = 0.0, z = -0.03, yaw = 0, y = 0.53 }  # pelvis joint 0.05 over the seat, 0.14 m in front of the backrest
+joints = [["Hips", [15, 0, 0]], ["LeftLeg", [-15, 0, 0]], ["RightLeg", [-15, 0, 0]], ["Spine1", [2, 0, 0]]]
+ik = { foot_l = { height = 0.075, forward = 0.42, side = 0.13 }, foot_r = { height = 0.075, forward = 0.40, side = 0.12 } }
+assert = { trunk_pitch_deg = [0, 10], head_forward = [0.0, 0.10], chest_forward = [-0.09, 0.0], pelvis_height = [0.52, 0.55], foot_l_height = [0.06, 0.09], foot_r_height = [0.06, 0.09], lowest = [0.0, 0.06] }
+notes = "sit.chair with the pelvis tilted 15 deg forward (thighs counter-rotated): upright trunk (6 deg), head in front of the pelvis; the SOMA spine joints sit ~7 cm behind the hip joint when upright"
+
+[[pose]]
+id = "chair.stand.left"
+from = "hub:stand.idle"
+place = { x = -0.55, z = 0.38, yaw = 0 }  # beside the seat's front edge on the sitter's left (-X), facing the way the sitter faces
+assert = { lowest = [-0.01, 0.04], trunk_pitch_deg = [0, 10] }
+notes = "stand.idle placed only: side entry (enter.left; enter.right = mirrored at the cook)"

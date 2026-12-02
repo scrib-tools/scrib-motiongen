@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Chair chain from key poses (BG-180, MQ10b; poses in recipes/poses.toml, slot frame there): stand in front -> sit
+# upright -> stand, MotionBricks between the keys. Solids: the seat, and the backrest inflated 0.05 m forward (joint
+# centres; the back's flesh is behind the spine joints) so a lean into it is reported.
+
+[[pose_piece]]
+id = "seat.chair.enter.front.b48"
+keys = [
+  { pose = "pose:chair.stand.front", name = "Start" },
+  { pose = "pose:chair.sit.b48", name = "Sit", tokens = [10, 14] },
+]
+solids = [{ min = [-0.25, 0.0, -0.25], max = [0.25, 0.48, 0.25] }, { min = [-0.25, 0.48, -0.25], max = [0.25, 0.98, -0.12] }]
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.chair.exit.front.b48"
+keys = [
+  { pose = "pose:chair.sit.b48", name = "Start" },
+  { pose = "pose:chair.stand.front", name = "Stand", tokens = [10, 14] },
+]
+solids = [{ min = [-0.25, 0.0, -0.25], max = [0.25, 0.48, 0.25] }, { min = [-0.25, 0.48, -0.25], max = [0.25, 0.98, -0.12] }]
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+# Seated loop at the pose (start = end = the key, so it closes exactly). The bed's lying loop failed (the model's lying
+# prior is the floor); sitting may hold. If it does not, the slot holds the still pose.
+[[pose_piece]]
+id = "seat.chair.loop.b48"
+keys = [
+  { pose = "pose:chair.sit.b48", name = "Start" },
+  { pose = "pose:chair.sit.b48", name = "Mid", tokens = 12 },
+  { pose = "pose:chair.sit.b48", name = "End", tokens = 14 },
+]
+solids = [{ min = [-0.25, 0.0, -0.25], max = [0.25, 0.48, 0.25] }, { min = [-0.25, 0.48, -0.25], max = [0.25, 0.98, -0.12] }]
+variants = [{}, { tokens = [16, 16] }]
+
+# Side entry and exit (sitter's left; the cook mirrors them for .right), so the whole b48 chair set shares one hub.
+# Measured 2026-12-02: straight side -> sit (one segment) walks the left foot 8-10 cm through the seat for 27-48 frames;
+# the Front key (step in front of the chair first) is the fix, as the bed's LegsUp key was.
+[[pose_piece]]
+id = "seat.chair.enter.left.b48"
+keys = [
+  { pose = "pose:chair.stand.left", name = "Start" },
+  { pose = "pose:chair.stand.front", name = "Front", tokens = [8, 12] },
+  { pose = "pose:chair.sit.b48", name = "Sit", tokens = [10, 14] },
+]
+solids = [{ min = [-0.25, 0.0, -0.25], max = [0.25, 0.48, 0.25] }, { min = [-0.25, 0.48, -0.25], max = [0.25, 0.98, -0.12] }]
+variants = [{}, { tokens = [8, 10] }, { tokens = [10, 12] }, { tokens = [12, 14] }]
+
+[[pose_piece]]
+id = "seat.chair.exit.left.b48"
+keys = [
+  { pose = "pose:chair.sit.b48", name = "Start" },
+  { pose = "pose:chair.stand.front", name = "Front", tokens = [10, 14] },
+  { pose = "pose:chair.stand.left", name = "Stand", tokens = [8, 12] },
+]
+solids = [{ min = [-0.25, 0.0, -0.25], max = [0.25, 0.48, 0.25] }, { min = [-0.25, 0.48, -0.25], max = [0.25, 0.98, -0.12] }]
+variants = [{}, { tokens = [10, 8] }, { tokens = [12, 10] }, { tokens = [14, 12] }]
