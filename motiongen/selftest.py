@@ -470,7 +470,7 @@ def link_checks(check) -> None:
     check(kinds["link"] == 96 and kinds["hub_loop"] >= 6,
           f"sit-batch1-links.toml (AN26a): {kinds['link']} enter/exit takes + {kinds['hub_loop']} hub loops plan")
     bed = plan_links(load_links([HERE / "recipes" / "bed-chain-links.toml"]), Path("gen"))
-    check(len(bed) == 18 and all(j.kind == "pose_piece" for j in bed) and bed[-1].keys[2].ref.pose == "bed.sit.edge.b52",
+    check(len(bed) == 20 and all(j.kind == "pose_piece" for j in bed) and [j for j in bed if j.id == "bed.lie.exit.left.k4"][0].keys[2].ref.pose == "bed.sit.edge.b52",
           f"bed-chain-links.toml (MQ20): {len(bed)} pose-piece takes plan against recipes/poses.toml")
     row = link_plan_line(by["link.seat.chair.enter.00"])
     check(" hub:stand.idle -> hub:sit.chair  tokens 8-14 (26-50f) placement feet target_poses 4" in row, f"link plan line: {row.strip()}")

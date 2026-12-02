@@ -59,3 +59,17 @@ keys = [
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
 variants = [{}, { tokens = [10, 10, 10] }, { tokens = [10, 12, 12] }, { tokens = [8, 12, 8] }]
+
+# Lying loop at the pushed pose (the AN30a Kimodo loops sit on the old lie.bed hub: arms spread, an elbow under the
+# surface): the model between the pose and itself, so start = end = bed.lie.b52 and the loop closes exactly.
+# MEASURED BAD 2026-12-02: the left hand sinks 12-16 cm into the bed for 51-86 frames (the model's lying prior is the
+# floor). Kept as the record; the scene holds the pose still (`motiongen poses --out`) until a better loop exists.
+[[pose_piece]]
+id = "bed.lie.loop.b52"
+keys = [
+  { pose = "pose:bed.lie.b52", name = "Start" },
+  { pose = "pose:bed.lie.b52", name = "Mid", tokens = 12 },
+  { pose = "pose:bed.lie.b52", name = "End", tokens = 14 },
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
+variants = [{}, { tokens = [16, 16] }]
