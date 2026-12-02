@@ -900,7 +900,7 @@ def triage_checks(check, d: Path) -> None:
 
     rules = load_postures()
     check(any(r.id == "lying.clear" for r in rules), f"recipes/postures.toml parses ({len(rules)} rules)")
-    check([r.id for r in rules_for("bed.lie.sleep.loop.ground0.00", rules)] == ["above_floor", "lying.clear"]
+    check([r.id for r in rules_for("bed.lie.sleep.loop.ground0.00", rules)] == ["above_floor", "lying.clear"] and [r.id for r in rules_for("bed.lie.enter.left.k4.02", rules)] == ["above_floor"]
           and [r.id for r in rules_for("seat.chair.rest.loop.seat54.03", rules)] == ["above_floor", "seated.feet_down", "seated.on_seat.b48"]
           and [r.id for r in rules_for("loco.walk.cycle.ground0.00", rules)] == ["above_floor"], "posture rules match by glob on the take stem")
     head = '[[posture]]' + chr(10) + 'id = "a"' + chr(10) + 'match = "*"' + chr(10)

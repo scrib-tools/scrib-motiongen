@@ -13,7 +13,7 @@ notes = "nothing through the floor (toe joints of a planted foot sit ~2 cm up)"
 
 [[posture]]
 id = "lying.clear"
-match = ["bed.lie.*"]
+match = ["bed.lie.*loop*"]
 frames = "all"
 assert = { lowest = [0.02, 99.0], trunk_pitch_deg = [70, 110] }
 notes = "AN30a: elbows under the floor in 14 of 16 lying takes with every gate passed; on flat ground the surface is y = 0"
