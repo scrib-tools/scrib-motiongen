@@ -135,13 +135,19 @@ only) is a frame of one of our own takes, then pushed:
 
 ```toml
 [[pose]]
-id = "bed.lie.b52"
+id = "bed.lie"
 from = "hub:lie.bed"                              # or "clip:<take.bvh>#<frame>" | "pose:<id>"
 place = { x = 0.0, z = 0.0, yaw = 180, y = 0.62 } # slot frame: pelvis XZ (m), heading (deg, 0 = +Z), pelvis height (m)
 joints = [["Chest", [0, -20, 0]]]                 # local offsets (deg), M = Rx Ry Rz, right-multiplied
 ik = { hand_l = { height = 0.59, forward = 0.08, side = 0.24 } }   # two-bone IK, character frame (m)
 assert = { lowest = [0.545, 0.62], trunk_pitch_deg = [80, 100] }  # printed; a failed assert is a flag
 ```
+
+**Parameters (furniture height):** a pose may declare `params = { surface = 0.48 }` (defaults, m); its `place`, `ik` and
+`assert` numbers can then be `"surface"`, `"surface+0.05"` or `"surface-0.02"`. `pose:chair.sit@surface=0.54` builds it
+for another height; a `[[pose_piece]]` takes `params = { surface = 0.54 }` for every key that has the parameter and for
+its `solids` (`max = [0.25, "surface", 0.25]`). A new band is a copy of a piece with new `params` and id, no pose edit
+(chair-chain-links.toml b54). Provenance names the built ref (`chair.sit@surface=0.54`).
 
 Character frame: origin = pelvis XZ on the floor, +Z = heading = (left hip - right hip) x up (defined lying down), `side`
 outward per limb (as the Kimodo hand keys). Asserts: `<point>_<height|forward|side>` for pelvis, chest, head, hand,
@@ -161,9 +167,9 @@ elbow, knee and foot (`_l` / `_r`), `lowest` (lowest of the 26 body joints), `tr
 id = "bed.lie.enter.left.k4"
 keys = [
   { pose = "pose:bed.stand.left", name = "Start" },
-  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 12] },
-  { pose = "pose:bed.sit.legsup.b52", name = "LegsUp", tokens = [8, 12], hold_s = 0.0 },
-  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [8, 12] },   # placement = "pose" | "feet" | "root" | {dx,dz,dyaw}
+  { pose = "pose:bed.sit.edge", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.sit.legsup", name = "LegsUp", tokens = [8, 12], hold_s = 0.0 },
+  { pose = "pose:bed.lie", name = "Lie", tokens = [8, 12] },   # placement = "pose" | "feet" | "root" | {dx,dz,dyaw}
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]   # piece frame (m): the bed
 variants = [{}, { tokens = [10, 10, 10] }]                           # one entry per segment (int or [lo, hi])

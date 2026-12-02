@@ -2,6 +2,8 @@
 # Key poses (MQ10a; Scrib spec motion-quality.md "Key poses"). Format: motiongen/poses.py and README "poses".
 # Each pose = a frame of our own take (hub, clip frame or pose), then place (slot frame), joints, IK; asserts are
 # printed by `motiongen poses` (a failed assert is a flag, not a verdict). Never a MotionBricks / BONES sample frame.
+# Furniture height is a parameter (`params = { surface = <m> }`, the default band): place, IK and assert numbers may be
+# "surface+0.05"-style expressions, so a new band is `pose:<id>@surface=<m>` (or a piece's `params`), not a new pose.
 
 # --- bed, left long side, band 0.52 (MQ20 spike) ------------------------------------------------------------------------
 # Slot frame: bed centre on the floor, top at 0.52 m, 0.9 x 2.0 m, head toward +Z; the lier's left = -X, so the left
@@ -15,26 +17,29 @@ assert = { lowest = [-0.01, 0.04], trunk_pitch_deg = [0, 10] }
 notes = "stand.idle placed only: still the hub (from_hub = stand.idle)"
 
 [[pose]]
-id = "bed.sit.edge.b52"
+id = "bed.sit.edge"
 from = "hub:sit.chair"
-place = { x = -0.30, z = 0.0, yaw = -90, y = 0.57 }  # sit.chair pelvis is 0.05 over its 0.48 seat -> 0.57 on a 0.52 top
+params = { surface = 0.52 }
+place = { x = -0.30, z = 0.0, yaw = -90, y = "surface+0.05" }  # sit.chair pelvis is 0.05 over its 0.48 seat
 ik = { foot_l = { height = 0.075, forward = 0.45, side = 0.17 }, foot_r = { height = 0.075, forward = 0.41, side = 0.16 } }
-assert = { pelvis_height = [0.55, 0.60], foot_l_height = [0.06, 0.09], foot_r_height = [0.06, 0.09], lowest = [0.0, 0.05] }
+assert = { pelvis_height = ["surface+0.03", "surface+0.08"], foot_l_height = [0.06, 0.09], foot_r_height = [0.06, 0.09], lowest = [0.0, 0.05] }
 notes = "the chair hub raised 4 cm leaves the feet 4 cm off the floor: IK puts the ankles back at standing height"
 
 [[pose]]
-id = "bed.lie.b52"
+id = "bed.lie"
 from = "hub:lie.bed"
-place = { x = 0.0, z = 0.0, yaw = 180, y = 0.62 }  # supine, head toward +Z (heading = toward the feet = -Z)
-ik = { hand_l = { height = 0.59, forward = 0.08, side = 0.24 }, hand_r = { height = 0.59, forward = 0.08, side = 0.24 } }
-assert = { lowest = [0.545, 0.62], head_height = [0.58, 0.70], trunk_pitch_deg = [80, 100], hand_l_side = [0.15, 0.35], hand_r_side = [0.15, 0.35] }
+params = { surface = 0.52 }
+place = { x = 0.0, z = 0.0, yaw = 180, y = "surface+0.10" }  # supine, head toward +Z (heading = toward the feet = -Z)
+ik = { hand_l = { height = "surface+0.07", forward = 0.08, side = 0.24 }, hand_r = { height = "surface+0.07", forward = 0.08, side = 0.24 } }
+assert = { lowest = ["surface+0.025", "surface+0.10"], head_height = ["surface+0.06", "surface+0.18"], trunk_pitch_deg = [80, 100], hand_l_side = [0.15, 0.35], hand_r_side = [0.15, 0.35] }
 notes = "lie.bed (AN30a) has the arms spread 0.66 m out with an elbow under the surface: hands pushed to the sides; joint centres >= 2.5 cm over the top (flesh)"
 
 [[pose]]
-id = "bed.sit.legsup.b52"
+id = "bed.sit.legsup"
 from = "clip:sit1/_kimodo/seat.chair.fidget/loop/seat.chair.fidget.loop.seat48.03.bvh#0"
-place = { x = -0.22, z = 0.05, yaw = 180, y = 0.66 }  # long sit on the bed near its left edge, facing the foot end (-Z)
-assert = { lowest = [0.545, 0.75], trunk_pitch_deg = [0, 35], foot_l_height = [0.57, 0.66], foot_r_height = [0.57, 0.66], foot_l_forward = [0.55, 0.8] }
+params = { surface = 0.52 }
+place = { x = -0.22, z = 0.05, yaw = 180, y = "surface+0.14" }  # long sit near the bed's left edge, facing the foot end
+assert = { lowest = ["surface+0.025", "surface+0.23"], trunk_pitch_deg = [0, 35], foot_l_height = ["surface+0.05", "surface+0.14"], foot_r_height = ["surface+0.05", "surface+0.14"], foot_l_forward = [0.55, 0.8] }
 notes = "mined (motiongen mine): a rejected chair take that sat on the floor holds a clean long-sit frame; the breakdown key between the bed edge and lying, so the legs swing over the mattress, not through it"
 
 # --- chair with a backrest, band 0.48 (BG-180) ------------------------------------------------------------------------
@@ -52,12 +57,13 @@ assert = { lowest = [-0.01, 0.04], trunk_pitch_deg = [0, 10] }
 notes = "stand.idle placed only: still the hub"
 
 [[pose]]
-id = "chair.sit.b48"
+id = "chair.sit"
 from = "hub:sit.chair"
-place = { x = 0.0, z = -0.03, yaw = 0, y = 0.53 }  # pelvis joint 0.05 over the seat, 0.14 m in front of the backrest
+params = { surface = 0.48 }
+place = { x = 0.0, z = -0.03, yaw = 0, y = "surface+0.05" }  # pelvis joint 0.05 over the seat, 0.14 m before the backrest
 joints = [["Hips", [15, 0, 0]], ["LeftLeg", [-15, 0, 0]], ["RightLeg", [-15, 0, 0]], ["Spine1", [2, 0, 0]]]
 ik = { foot_l = { height = 0.075, forward = 0.42, side = 0.13 }, foot_r = { height = 0.075, forward = 0.40, side = 0.12 } }
-assert = { trunk_pitch_deg = [0, 10], head_forward = [0.0, 0.10], chest_forward = [-0.09, 0.0], pelvis_height = [0.52, 0.55], foot_l_height = [0.06, 0.09], foot_r_height = [0.06, 0.09], lowest = [0.0, 0.06] }
+assert = { trunk_pitch_deg = [0, 10], head_forward = [0.0, 0.10], chest_forward = [-0.09, 0.0], pelvis_height = ["surface+0.04", "surface+0.07"], foot_l_height = [0.06, 0.09], foot_r_height = [0.06, 0.09], lowest = [0.0, 0.06] }
 notes = "sit.chair with the pelvis tilted 15 deg forward (thighs counter-rotated): upright trunk (6 deg), head in front of the pelvis; the SOMA spine joints sit ~7 cm behind the hip joint when upright"
 
 [[pose]]

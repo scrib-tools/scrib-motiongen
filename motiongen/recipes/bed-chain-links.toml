@@ -10,8 +10,8 @@
 id = "bed.lie.enter.left"
 keys = [
   { pose = "pose:bed.stand.left", name = "Start" },
-  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 14] },
-  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [10, 16] },
+  { pose = "pose:bed.sit.edge", name = "Sit", tokens = [8, 14] },
+  { pose = "pose:bed.lie", name = "Lie", tokens = [10, 16] },
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
 variants = [{}, { tokens = [10, 12] }, { tokens = [12, 16] }, { tokens = [8, [14, 16]] }]
@@ -19,8 +19,8 @@ variants = [{}, { tokens = [10, 12] }, { tokens = [12, 16] }, { tokens = [8, [14
 [[pose_piece]]
 id = "bed.lie.exit.left"
 keys = [
-  { pose = "pose:bed.lie.b52", name = "Start" },
-  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [10, 16] },
+  { pose = "pose:bed.lie", name = "Start" },
+  { pose = "pose:bed.sit.edge", name = "Sit", tokens = [10, 16] },
   { pose = "pose:bed.stand.left", name = "Stand", tokens = [8, 14] },
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
@@ -31,7 +31,7 @@ variants = [{}, { tokens = [12, 10] }, { tokens = [16, 12] }, { tokens = [[14, 1
 id = "bed.lie.enter.left.direct"
 keys = [
   { pose = "pose:bed.stand.left", name = "Start" },
-  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [12, 16] },
+  { pose = "pose:bed.lie", name = "Lie", tokens = [12, 16] },
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
 variants = [{}, { tokens = [16] }]
@@ -42,9 +42,9 @@ variants = [{}, { tokens = [16] }]
 id = "bed.lie.enter.left.k4"
 keys = [
   { pose = "pose:bed.stand.left", name = "Start" },
-  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 12] },
-  { pose = "pose:bed.sit.legsup.b52", name = "LegsUp", tokens = [8, 12] },
-  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [8, 12] },
+  { pose = "pose:bed.sit.edge", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.sit.legsup", name = "LegsUp", tokens = [8, 12] },
+  { pose = "pose:bed.lie", name = "Lie", tokens = [8, 12] },
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
 variants = [{}, { tokens = [10, 10, 10] }, { tokens = [12, 12, 10] }, { tokens = [8, 12, 8] }]
@@ -52,24 +52,24 @@ variants = [{}, { tokens = [10, 10, 10] }, { tokens = [12, 12, 10] }, { tokens =
 [[pose_piece]]
 id = "bed.lie.exit.left.k4"
 keys = [
-  { pose = "pose:bed.lie.b52", name = "Start" },
-  { pose = "pose:bed.sit.legsup.b52", name = "LegsUp", tokens = [8, 12] },
-  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.lie", name = "Start" },
+  { pose = "pose:bed.sit.legsup", name = "LegsUp", tokens = [8, 12] },
+  { pose = "pose:bed.sit.edge", name = "Sit", tokens = [8, 12] },
   { pose = "pose:bed.stand.left", name = "Stand", tokens = [8, 12] },
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
 variants = [{}, { tokens = [10, 10, 10] }, { tokens = [10, 12, 12] }, { tokens = [8, 12, 8] }]
 
 # Lying loop at the pushed pose (the AN30a Kimodo loops sit on the old lie.bed hub: arms spread, an elbow under the
-# surface): the model between the pose and itself, so start = end = bed.lie.b52 and the loop closes exactly.
+# surface): the model between the pose and itself, so start = end = bed.lie and the loop closes exactly.
 # MEASURED BAD 2026-12-02: the left hand sinks 12-16 cm into the bed for 51-86 frames (the model's lying prior is the
 # floor). Kept as the record; the scene holds the pose still (`motiongen poses --out`) until a better loop exists.
 [[pose_piece]]
 id = "bed.lie.loop.b52"
 keys = [
-  { pose = "pose:bed.lie.b52", name = "Start" },
-  { pose = "pose:bed.lie.b52", name = "Mid", tokens = 12 },
-  { pose = "pose:bed.lie.b52", name = "End", tokens = 14 },
+  { pose = "pose:bed.lie", name = "Start" },
+  { pose = "pose:bed.lie", name = "Mid", tokens = 12 },
+  { pose = "pose:bed.lie", name = "End", tokens = 14 },
 ]
 solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
 variants = [{}, { tokens = [16, 16] }]

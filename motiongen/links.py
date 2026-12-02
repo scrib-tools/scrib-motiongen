@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .hubs import Hub, HubError, default_hubs
-from .poses import PoseBook, PoseError, default_poses
+from .poses import PoseBook, PoseError, default_poses, join_ref, resolve, split_ref
 from .recipe import ID_RE, RecipeError
 
 MB_FPS = 30  # MotionBricks SOMA model space (30 Hz)
@@ -36,7 +36,7 @@ SEAM_KEYS = {"id", "clip", "tokens", "seconds", "target_poses", "variants", "not
 HUB_LOOP_KEYS = {"id", "hub", "clip", "tokens", "seconds", "target_poses", "variants", "notes"}
 HUB_LOOP_TOKENS = (6, 10)  # hub loops: two short links (hub -> clip start, clip end -> hub), the model picks
 VARIANT_KEYS = {"tokens", "seconds", "placement", "target_poses"}
-PIECE_KEYS = {"id", "keys", "variants", "solids", "target_poses", "notes"}
+PIECE_KEYS = {"id", "keys", "params", "variants", "solids", "target_poses", "notes"}
 PIECE_KEY_KEYS = {"pose", "name", "tokens", "seconds", "hold_s", "placement"}
 PIECE_VARIANT_KEYS = {"tokens", "seconds"}
 PIECE_PLACEMENTS = ("pose", "feet", "root")  # pose = the key where its source puts it (a placed pose: the slot frame)
@@ -105,14 +105,17 @@ def _err(src: str, where: str, msg: str) -> RecipeError:
 
 def _pose_ref(src: str, where: str, v: Any, end: str, hubs, poses=None) -> PoseRef:
     if isinstance(v, str) and v.startswith("pose:"):
-        pid = v[5:].strip()
         try:
             table = default_poses() if poses is None else poses
+            pid, over = split_ref(v[5:])
         except PoseError as e:
-            raise _err(src, where, f"cannot load the pose table: {e}") from e
+            raise _err(src, where, f"cannot load the pose table: {e}" if "ref" not in str(e) else str(e)) from e
         if pid not in table:
             raise _err(src, where, f"no pose '{pid}' (poses: {sorted(table)})")
-        return PoseRef("pose", "", "0", None, pid)
+        if set(over) - set(table[pid].params):
+            raise _err(src, where, f"pose '{pid}' has no parameters {sorted(set(over) - set(table[pid].params))} "
+                                   f"(has {sorted(table[pid].params)})")
+        return PoseRef("pose", "", "0", None, join_ref(pid, over))
     if isinstance(v, str) and v.startswith("hub:"):
         hid = v[4:].strip()
         try:
@@ -266,6 +269,10 @@ def _num(v: Any) -> bool:
 def _parse_piece(src: str, t: dict, hubs, poses) -> PieceRecipe:
     lid = t.get("id")
     where = f"pose_piece '{lid}'"
+    params = t.get("params", {})
+    if not isinstance(params, dict) or not all(isinstance(k, str) and _num(v) for k, v in params.items()):
+        raise _err(src, f"{where}.params", "a table of name = value (m), e.g. { surface = 0.54 }: passed to every key "
+                                           "pose that has the parameter and to the solids' expressions")
     keys_t = t.get("keys")
     if not isinstance(keys_t, list) or len(keys_t) < 2 or not all(isinstance(k, dict) for k in keys_t):
         raise _err(src, where, "keys must be a list of 2+ tables { pose = ..., name = ..., tokens = ..., hold_s = ... }")
@@ -277,6 +284,10 @@ def _parse_piece(src: str, t: dict, hubs, poses) -> PieceRecipe:
         if "pose" not in k:
             raise _err(src, w, "missing 'pose'")
         ref = _pose_ref(src, f"{w}.pose", k["pose"], "start", hubs, poses)
+        if ref.pose and params:  # piece params fill the ones the key's own ref leaves at their default
+            pid, over = split_ref(ref.pose)
+            table = default_poses() if poses is None else poses
+            ref = PoseRef("pose", "", "0", None, join_ref(pid, {**{n: v for n, v in params.items() if n in table[pid].params}, **over}))
         name = k.get("name", f"key{i}")
         if not isinstance(name, str) or not NAME_KEY_RE.match(name):
             raise _err(src, f"{w}.name", f"{name!r}: a short name (letters, digits, space, _ . -)")
@@ -314,11 +325,15 @@ def _parse_piece(src: str, t: dict, hubs, poses) -> PieceRecipe:
     solids = []
     for j, b in enumerate(t.get("solids", [])):
         ok = (isinstance(b, dict) and set(b) == {"min", "max"} and all(
-            isinstance(b[x], list) and len(b[x]) == 3 and all(_num(c) for c in b[x]) for x in ("min", "max"))
-            and all(lo < hi for lo, hi in zip(b["min"], b["max"])))
-        if not ok:
-            raise _err(src, f"{where}.solids[{j}]", "{ min = [x, y, z], max = [x, y, z] } (m, piece frame, min < max)")
-        solids.append((tuple(float(c) for c in b["min"]), tuple(float(c) for c in b["max"])))
+            isinstance(b[x], list) and len(b[x]) == 3 for x in ("min", "max")))
+        try:
+            lo_hi = [tuple(resolve(c, params) for c in b[x]) for x in ("min", "max")] if ok else None
+        except (PoseError, TypeError):
+            lo_hi = None
+        if not lo_hi or not all(lo < hi for lo, hi in zip(*lo_hi)):
+            raise _err(src, f"{where}.solids[{j}]", "{ min = [x, y, z], max = [x, y, z] } (m, piece frame, min < max; "
+                                                    "numbers or expressions over the piece's params, e.g. \"surface+0.5\")")
+        solids.append(lo_hi)
     tp = _target_poses(src, f"{where}.target_poses", t.get("target_poses", POSES_PER_TOKEN))
     return PieceRecipe(lid, keys, variants, solids, tp, src)
 

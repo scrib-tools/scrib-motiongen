@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import math
 import tomllib
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -38,7 +39,9 @@ from .hubs import HubError, default_hubs
 HERE = Path(__file__).resolve().parent
 DEFAULT_POSES = HERE / "recipes" / "poses.toml"
 
-POSE_KEYS = {"id", "from", "place", "joints", "ik", "assert", "notes"}
+POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes"}
+# A parameter expression (MQ10a params): "<name>", "<name>+<m>" or "<name>-<m>", e.g. place.y = "surface+0.05".
+PARAM_EXPR_RE = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$")
 PLACE_KEYS = {"x", "z", "yaw", "y"}
 IK_KEYS = {"height", "forward", "side"}
 IK_CHAINS = {  # effector -> (upper, mid, end) SOMA-77 joints
@@ -82,6 +85,7 @@ class PoseDef:
     ik: dict = field(default_factory=dict, hash=False)  # effector -> {height, forward, side}
     asserts: dict = field(default_factory=dict, hash=False)  # name -> (lo, hi)
     file: str = ""
+    params: dict = field(default_factory=dict, hash=False)  # name -> default (m); numbers above may be expressions
 
     def pushed(self) -> bool:
         """True when the pose changes the body (joints or IK), not only its placement."""
@@ -90,6 +94,44 @@ class PoseDef:
 
 def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _numx(v, params) -> bool:
+    """A number, or a parameter expression over `params` (names checked)."""
+    if _num(v):
+        return True
+    m = PARAM_EXPR_RE.match(v) if isinstance(v, str) else None
+    return bool(m) and m.group(1) in params
+
+
+def resolve(v, params: dict) -> float:
+    """A number or a parameter expression -> float (params = name -> value)."""
+    if _num(v):
+        return float(v)
+    m = PARAM_EXPR_RE.match(v)
+    if not m or m.group(1) not in params:
+        raise PoseError(f"{v!r}: unknown parameter (have {sorted(params)})")
+    off = float(m.group(3)) if m.group(3) else 0.0
+    return float(params[m.group(1)]) + (off if m.group(2) != "-" else -off)
+
+
+def split_ref(ref: str) -> tuple[str, dict]:
+    """'chair.sit.b48@surface=0.54,depth=0.5' -> ('chair.sit.b48', {'surface': 0.54, 'depth': 0.5})."""
+    pid, _, tail = ref.partition("@")
+    over = {}
+    for part in filter(None, (p.strip() for p in tail.split(","))):
+        k, eq, v = part.partition("=")
+        try:
+            over[k.strip()] = float(v)
+        except ValueError:
+            eq = ""
+        if not eq or not k.strip():
+            raise PoseError(f"pose ref '{ref}': parameters are '@name=<m>[,name=<m>]'")
+    return pid.strip(), over
+
+
+def join_ref(pid: str, params: dict) -> str:
+    return pid + ("@" + ",".join(f"{k}={params[k]:g}" for k in sorted(params)) if params else "")
 
 
 def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
@@ -118,9 +160,13 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
             path, _, at = s[5:].rpartition("#")
             if not path.lower().endswith(".bvh") or not at.isdigit():
                 raise PoseError(f"{where}: from = {s!r}: a clip source is 'clip:<path.bvh>#<frame index>'")
+        params = t.get("params", {})
+        if not isinstance(params, dict) or not all(isinstance(k, str) and re.fullmatch(r"[a-z_][a-z0-9_]*", k) and _num(v)
+                                                   for k, v in params.items()):
+            raise PoseError(f"{where}: params must be a table of name = default (m), e.g. {{ surface = 0.48 }}")
         place = t.get("place", {})
-        if not isinstance(place, dict) or set(place) - PLACE_KEYS or not all(_num(v) for v in place.values()):
-            raise PoseError(f"{where}: place must be a table of numbers with keys {sorted(PLACE_KEYS)}")
+        if not isinstance(place, dict) or set(place) - PLACE_KEYS or not all(_numx(v, params) for v in place.values()):
+            raise PoseError(f"{where}: place must be a table of numbers (or param expressions) with keys {sorted(PLACE_KEYS)}")
         joints = t.get("joints", [])
         if not isinstance(joints, list):
             raise PoseError(f"{where}: joints must be a list of [joint, [x, y, z]]")
@@ -137,7 +183,7 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
         if not isinstance(ik, dict) or set(ik) - set(IK_CHAINS):
             raise PoseError(f"{where}: ik keys must be among {sorted(IK_CHAINS)}")
         for eff, v in ik.items():
-            if not isinstance(v, dict) or set(v) != IK_KEYS or not all(_num(x) for x in v.values()):
+            if not isinstance(v, dict) or set(v) != IK_KEYS or not all(_numx(x, params) for x in v.values()):
                 raise PoseError(f"{where}: ik.{eff} must be {{ height = m, forward = m, side = m }} (all three)")
         asserts = t.get("assert", {})
         if not isinstance(asserts, dict) or set(asserts) - assert_names():
@@ -145,11 +191,11 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
             raise PoseError(f"{where}: unknown asserts {bad} (known: <point>_<height|forward|side> for points "
                             f"{sorted(POINTS)}, and {sorted(EXTRA_ASSERTS)})")
         for k, v in asserts.items():
-            if not (isinstance(v, list) and len(v) == 2 and all(_num(x) for x in v) and v[0] <= v[1]):
-                raise PoseError(f"{where}: assert.{k} = {v!r}: expected [lo, hi]")
-        out[pid] = PoseDef(pid, s, {k: float(v) for k, v in place.items()}, tuple(jl),
-                           {e: {k: float(x) for k, x in v.items()} for e, v in ik.items()},
-                           {k: (float(v[0]), float(v[1])) for k, v in asserts.items()}, src)
+            if not (isinstance(v, list) and len(v) == 2 and all(_numx(x, params) for x in v)
+                    and resolve(v[0], params) <= resolve(v[1], params)):
+                raise PoseError(f"{where}: assert.{k} = {v!r}: expected [lo, hi] (numbers or param expressions)")
+        out[pid] = PoseDef(pid, s, dict(place), tuple(jl), {e: dict(v) for e, v in ik.items()},
+                           {k: (v[0], v[1]) for k, v in asserts.items()}, src, {k: float(v) for k, v in params.items()})
     for p in out.values():  # pose -> pose references exist and never loop
         seen, cur = [p.id], p
         while cur.src.startswith("pose:"):
@@ -402,36 +448,49 @@ class PoseBook:
 
     def source_path(self, pid: str) -> Path:
         """The take file at the bottom of a pose's chain (for the sample-data refusal), without building it."""
-        d = self.poses[pid]
+        d = self.poses[split_ref(pid)[0]]
         while d.src.startswith("pose:"):
             d = self.poses[d.src[5:]]
         if d.src.startswith("hub:"):
             return self._path(self.hubs[d.src[4:]].source)
         return self._path(d.src[5:].rpartition("#")[0])
 
-    def build(self, pid: str) -> BuiltPose:
-        if pid in self._built:
-            return self._built[pid]
+    def build(self, ref: str) -> BuiltPose:
+        """Build `<pose id>[@name=<m>,...]`: parameters override the pose's defaults (and pass down a pose chain)."""
+        pid, over = split_ref(ref)
         if pid not in self.poses:
             raise PoseError(f"no pose '{pid}' (poses: {sorted(self.poses)})")
         d = self.poses[pid]
+        if set(over) - set(d.params):
+            raise PoseError(f"pose '{pid}': unknown parameters {sorted(set(over) - set(d.params))} (has {sorted(d.params)})")
+        prm = {**d.params, **over}
+        key = join_ref(pid, over)
+        if key in self._built:
+            return self._built[key]
+        src = d.src
+        if src.startswith("pose:"):  # the chain gets the same values for the parameters it shares
+            parent = self.poses.get(split_ref(src[5:])[0])
+            src = "pose:" + join_ref(src[5:], {k: v for k, v in prm.items() if parent and k in parent.params})
         try:
-            local, root, source, hub = self.frame(d.src)
+            local, root, source, hub = self.frame(src)
+            pl = {k: resolve(v, prm) for k, v in d.place.items()}
+            iks = {e: {k: resolve(x, prm) for k, x in t.items()} for e, t in d.ik.items()}
+            asserts = {k: (resolve(a, prm), resolve(b, prm)) for k, (a, b) in d.asserts.items()}
         except PoseError as e:
-            raise PoseError(f"pose '{pid}': {e}") from e
-        local, root = place(local, root, d.place)
+            raise PoseError(f"pose '{key}': {e}") from e
+        local, root = place(local, root, pl)
         local = apply_joints(local, d.joints)
         ik = {}
-        if d.ik:
+        if iks:
             h = heading(local, root)
-            for eff, t in d.ik.items():
+            for eff, t in iks.items():
                 side = t["side"] if eff.endswith("_l") else -t["side"]
                 target = to_world((side, t["height"], t["forward"]), (root[0], root[2]), h)
                 hint = soma.rot_y(h) @ np.array(STRAIGHT_HINT[eff.split("_")[0]])
                 local, ik[eff] = two_bone_ik(local, root, IK_CHAINS[eff], target, hint)
         values = measure(local, root)
-        b = BuiltPose(pid, local, root, source, None if d.pushed() else hub, ik, values, check_asserts(values, d.asserts))
-        self._built[pid] = b
+        b = BuiltPose(key, local, root, source, None if d.pushed() else hub, ik, values, check_asserts(values, asserts))
+        self._built[key] = b
         return b
 
 
