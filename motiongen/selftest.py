@@ -221,7 +221,7 @@ def grade_checks(check) -> None:
                       "g.run.cycle.b.act.ground0": {"failing": False, "gated": 3, "total": 6}},
               f"grade: group triage 4/6 failing, 3/6 not: {grp}")
         clip = back["g.run.cycle.a.act.ground0.00"]
-        check(len(back) == 13 and set(clip) == {"type", "gates", "mirror_candidate", "metrics", "source"} and clip["source"] == "py"
+        check(len(back) == 13 and set(clip) == {"type", "gates", "mirror_candidate", "metrics", "source", "flags"} and clip["source"] == "py"
               and list(back) == sorted(back) and not (root / "grades.json.tmp").exists(),
               "grade: grades.json = 12 clips + _groups, sorted keys, per-clip fields, no temp file left")
 
@@ -451,6 +451,8 @@ def link_checks(check) -> None:
     """MG8 link recipes, the sample-pose refusal, the numpy SOMA-77 port (BVH round trip) and link placement."""
     import numpy as np
 
+    import numpy as np
+
     from . import soma
     from .clipstats import _rot
     from .hubcheck import hubcheck_dir, table
@@ -643,6 +645,8 @@ def hand_checks(check, d: Path, clip: Path) -> None:
     """MG8b hand step on a synthetic piece: wrists + fingers = the slerp, body untouched, ends exact, `model` = MG8."""
     import numpy as np
 
+    import numpy as np
+
     from . import soma
     from .hubcheck import hubcheck_dir, table
     from .link_worker import WRISTS, Sources, apply_hand_mode, hand_joints, run_job, slerp_hands, smoothstep
@@ -809,6 +813,8 @@ def pose_checks(check, d: Path) -> None:
 
     import numpy as np
 
+    import numpy as np
+
     from . import soma
     from .poses import PoseBook, PoseError, heading, parse_poses_text, positions
 
@@ -884,8 +890,66 @@ joints = [["Chest", [0, 30, 0]]]
             check(needle in str(e), f"poses reject {label}: {str(e)[:90]}")
 
 
+def triage_checks(check, d: Path) -> None:
+    """MQ1 posture rules and MQ9 recipe triage (no GPU)."""
+    import numpy as np
+
+    from . import soma
+    from .posture import PostureError, check_take, load_postures, parse_postures_text, rules_for
+    from .triage import job_group, job_hash, skip_failing, triage
+
+    rules = load_postures()
+    check(any(r.id == "lying.clear" for r in rules), f"recipes/postures.toml parses ({len(rules)} rules)")
+    check([r.id for r in rules_for("bed.lie.sleep.loop.ground0.00", rules)] == ["above_floor", "lying.clear"]
+          and [r.id for r in rules_for("seat.chair.rest.loop.seat54.03", rules)] == ["above_floor", "seated.feet_down", "seated.on_seat.b48"]
+          and [r.id for r in rules_for("loco.walk.cycle.ground0.00", rules)] == ["above_floor"], "posture rules match by glob on the take stem")
+    head = '[[posture]]' + chr(10) + 'id = "a"' + chr(10) + 'match = "*"' + chr(10)
+    for what, text, needle in (("unknown check", head + 'assert = { knee_height = [0, 1] }', "must name checks"),
+                               ("bad range", head + 'assert = { lowest = [1, 0] }', "expected [lo, hi]"),
+                               ("bad frames", head + 'frames = "mid"' + chr(10) + 'assert = { lowest = [0, 1] }', "frames")):
+        try:
+            parse_postures_text(text, "t.toml")
+            check(False, f"posture file: {what} refused")
+        except PostureError as e:
+            check(needle in str(e), f"posture file: {what} refused ({e})")
+    sunk = d / "sunk.bvh"  # a T-pose whose pelvis drops to 0.5 m: the feet end ~0.45 m under the floor
+    soma.write_bvh(sunk, np.broadcast_to(np.eye(3), (10, 77, 3, 3)).copy(), np.linspace([0, 0.95, 0], [0, 0.5, 0], 10), 30.0)
+    res = check_take(sunk, "loco.walk.cycle.ground0.00", rules)
+    r = res[0] if res else {}
+    check(len(res) == 1 and not r["ok"] and r["frame"] == 9 and r["worst"] < -0.3,
+          f"posture: a body sinking through the floor is flagged at its worst frame ({r})")
+    take = lambda gates, flags=(): {"gates": list(gates), "flags": list(flags)}
+    grades = {**{f"sit.enter.b48.{i:02d}": take(["skate"] if i < 3 else []) for i in range(4)},
+              **{f"sit.loop.b48.{i:02d}": take([], ["posture.x"] if i == 0 else []) for i in range(4)},
+              **{f"lie.loop.b52.{i:02d}": take([]) for i in range(4)}, "_groups": {}}
+    verdicts = {f"lie.loop.b52.{i:02d}": "reject" for i in range(4)} | {"sit.loop.b48.00": "keep"}
+    g = triage(grades, verdicts, {k: "h1" for k in grades})
+    check(g["sit.enter.b48"]["status"] == "failing" and "skate 3" in g["sit.enter.b48"]["reasons"][0],
+          f"triage: 3 of 4 takes gated fails the prompt group ({g['sit.enter.b48']['reasons']})")
+    check(g["lie.loop.b52"]["status"] == "failing" and g["sit.loop.b48"]["status"] == "ok" and g["sit.loop.b48"]["flagged"] == 1,
+          "triage: the owner keeping none of 4 fails a group; one flag does nothing")
+    g2 = triage({f"s.loop.b48.{i:02d}": take([], ["posture.on_seat"] if i else []) for i in range(4)}, {}, {})
+    check(g2["s.loop.b48"]["status"] == "suspect" and not skip_failing([], {"s.loop.b48": {**g2["s.loop.b48"]}})[1],
+          f"triage: 3 of 4 takes flagged makes the group suspect, never skipped ({g2['s.loop.b48']['reasons']})")
+    from .recipe import load_bands, parse_recipe_text, plan
+    nl = chr(10)
+    acts = parse_recipe_text(nl.join(['[[activity]]', 'id = "t"', 'point = "ground"', 'variants = 10', 'phases = ["loop"]',
+                                      'duration = { loop = 2.0 }', 'prompt = { loop = "a person stands" }', '']), "t.toml")
+    bands = load_bands(HERE / "default_bands.json")
+    jobs = plan(acts, bands, max_batch=8, first_chunk=4)
+    check([j.variants for j in jobs] == [[0, 1, 2, 3], [4, 5, 6, 7, 8, 9]][:len(jobs)] and len(jobs) == 2,
+          f"rounds: round 1 = the first 4 takes, round 2 = the rest ({[j.variants for j in jobs]})")
+    status = {job_group(jobs[0]): {"status": "failing", "hash": job_hash(jobs[0])}}
+    run, skipped = skip_failing(jobs, status)
+    check(not run and len(skipped) == 2, "triage: a failing group with the same recipe hash makes no more takes")
+    status[job_group(jobs[0])]["hash"] = "changed"
+    check(len(skip_failing(jobs, status)[0]) == 2, "triage: a changed recipe hash generates again")
+
+
 def piece_checks(check, d: Path) -> None:
     """MQ10b pose piece on the CPU stand-in worker: chained segments, holds, keys exact, provenance, penetration."""
+    import numpy as np
+
     import numpy as np
 
     from . import soma
@@ -976,7 +1040,7 @@ def main() -> int:
     seat_families = {"seat_floor", "seat_chair", "seat_bench", "seat_stool", "seat_chair_old"}  # AN26a sit-batch1
     check(bands.placeholder and set(bands.points) == {"seat", "table", "counter", "bed", "ground"} | seat_families,
           "default_bands.json: 5 placeholder kinds + 5 seat family kinds")
-    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if p.name not in ("hubs.toml", "poses.toml") and not p.name.startswith("links-") and not p.name.endswith("-links.toml"))
+    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if p.name not in ("hubs.toml", "poses.toml", "postures.toml") and not p.name.startswith("links-") and not p.name.endswith("-links.toml"))
     acts = load_recipes(recipes)
     jobs = plan(acts, bands)
     check(len(acts) >= 3, f"{len(recipes)} recipe files, {len(acts)} activities parse")
@@ -1043,6 +1107,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as d:
         pose_checks(check, Path(d))
         piece_checks(check, Path(d))
+        triage_checks(check, Path(d))
 
     print(f"selftest: {'FAILED ' + str(fails) if fails else 'all ok'}")
     return 1 if fails else 0

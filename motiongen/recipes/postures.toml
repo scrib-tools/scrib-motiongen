@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Posture checks per family (MQ1; Scrib motion-quality.md "Judges" item 2; format: motiongen/posture.py).
+# Evaluated by `motiongen grade` on every take whose activity / link id matches; a failed check is an advisory flag in
+# grades.json, never a gate, until its agreement with the owner's verdicts is measured (spec "Agreement bar").
+# Values are joint centres (m, character frame, floor = 0); flesh sits a few cm outside them. Guess values, to calibrate.
+
+[[posture]]
+id = "above_floor"
+match = ["*"]
+frames = "all"
+assert = { lowest = [-0.03, 99.0] }
+notes = "nothing through the floor (toe joints of a planted foot sit ~2 cm up)"
+
+[[posture]]
+id = "lying.clear"
+match = ["bed.lie.*"]
+frames = "all"
+assert = { lowest = [0.02, 99.0], trunk_pitch_deg = [70, 110] }
+notes = "AN30a: elbows under the floor in 14 of 16 lying takes with every gate passed; on flat ground the surface is y = 0"
+
+[[posture]]
+id = "seated.feet_down"
+match = ["seat.*.loop.seat*"]
+frames = "all"
+assert = { foot_l_height = [0.0, 0.14], foot_r_height = [0.0, 0.14], trunk_pitch_deg = [0, 45] }
+notes = "seated loops keep both ankles near the floor and the trunk up (a standing ankle is ~0.07 m)"
+
+# On the seat, not on the floor: the pelvis joint stays near the band's seat height for the whole loop. Measured on sit1
+# (2026-12-02, Kimodo, 8 takes per group): takes on the seat sit at 0.53-0.57 (b48/b54) and 0.56-0.66 (b64); the takes
+# that slid to the floor bottom out at 0.12-0.38. Band heights are scaled to the SOMA actor, so b54 is not 6 cm above b48.
+[[posture]]
+id = "seated.on_seat.b48"
+match = ["seat.*.loop.seat48.*", "seat.*.loop.seat54.*"]
+frames = "all"
+assert = { pelvis_height = [0.45, 0.70] }
+
+[[posture]]
+id = "seated.on_seat.b64"
+match = ["seat.*.loop.seat64.*"]
+frames = "all"
+assert = { pelvis_height = [0.48, 0.78] }
+
+[[posture]]
+id = "seated.on_floor.b14"
+match = ["seat.*.loop.seat14.*"]
+frames = "all"
+assert = { pelvis_height = [0.0, 0.25] }

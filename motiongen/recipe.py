@@ -693,6 +693,7 @@ def plan(
     only: list[str] | None = None,
     max_batch: int = 8,
     soma_height_m: float | None = None,
+    first_chunk: int | None = None,
 ) -> list[Job]:
     """Jobs = activity x phase x band, each holding up to `max_batch` variants (one GPU batch)."""
     scale = 1.0
@@ -710,8 +711,13 @@ def plan(
                 cons = resolve_constraints(pc, band, bands, scale, nf, where, a.duration[phase])
                 base_seed = (a.seed + int(hashlib.sha256(f"{phase}.{band.id}".encode()).hexdigest()[:8], 16)) % (2**31)
                 idx = list(range(a.variants))
-                for c, start in enumerate(range(0, len(idx), max_batch)):
-                    chunk = idx[start : start + max_batch]
+                # MQ9 rounds: `first_chunk` makes the first batch exactly the round-1 takes (seeds follow the chunks)
+                if first_chunk:
+                    head = [idx[:first_chunk]] if idx[:first_chunk] else []
+                    chunks = head + [idx[s : s + max_batch] for s in range(first_chunk, len(idx), max_batch)]
+                else:
+                    chunks = [idx[s : s + max_batch] for s in range(0, len(idx), max_batch)]
+                for c, chunk in enumerate(chunks):
                     jobs.append(
                         Job(a.id, phase, band.id, a.point, a.prompt[phase], a.duration[phase], nf, chunk,
                             (base_seed + c) % (2**31), cons, a.props, a.source, a.cfg_weight)

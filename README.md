@@ -29,6 +29,9 @@ PY=/c/mbtest/kimodo/.venv/Scripts/python.exe
 $PY -m motiongen selftest                                    # parse recipes/, plan, format checks (no GPU)
 $PY -m motiongen plan motiongen/recipes/seed.toml --out "<scrib>/animation packs/generated"   # dry run
 $PY -m motiongen run  motiongen/recipes/seed.toml --out "<scrib>/animation packs/generated" [--only 'sit.*'] [--steps 50]
+$PY -m motiongen run  <recipes> --out <dir> --round 1          # MQ9: 4 takes per prompt group,
+$PY -m motiongen triage <dir>                               #   grade them, mark failing groups,
+$PY -m motiongen run  <recipes> --out <dir> --round 2          #   then the rest of the healthy groups
 $PY -m motiongen bench motiongen/recipes/seed.toml --out <dir>   # speed matrix: steps, batch, precision, postprocess
 $PY -m motiongen joints                                      # rewrite soma77_joints.txt
 # link pieces (MotionBricks venv, see "link" below):
@@ -40,6 +43,22 @@ source BVH (`skate` >= 60 cm/s, `jerk` p99 >= 5000 m/s^3, turn-in-place `turn_ma
 a wrong-way turn is only `mirror_candidate`) and prompt-group triage (>= 2/3 of a group's takes gated = failing).
 Writes `<dir>/grades.json` atomically (stem -> type, gates, mirror_candidate, metrics; `_groups`), prints a table per group;
 `--verdicts` prints gated vs the owner's reject / maybe / keep. Design: Scrib's [17-autograde](https://github.com/scrib-tools/Scrib/blob/main/superfargoth/docs/research/animation/17-autograde-2026-11-12.md).
+
+Posture checks (MQ1, `posture.py`, rules as data in `recipes/postures.toml`): `grade` also measures every take whose
+file stem matches a rule's globs with the key-pose vocabulary (`pelvis_height`, `foot_l_height`, `lowest`,
+`trunk_pitch_deg`, ...) over its frames, and writes failed rules as advisory `flags` (worst value + frame under
+`posture`), never gates. Rules: nothing through the floor; lying takes clear of the surface; seated loops on the seat
+(pelvis height per band: the sit1 takes that slid to the floor bottom out at 0.12-0.38 m) with feet down. `--no-posture`
+skips them; `--postures <toml>` swaps the rules.
+
+`triage <dir> [--verdicts <toml>]` (MQ9): judge recipes before takes. Grades the run (gates + posture flags), writes
+`<dir>/recipes.status.toml` and prints a keep-rate table per prompt group, worst first. A group is `failing` when >= 2/3
+of its takes are gated or the owner rated >= 4 and kept none; `suspect` when >= 2/3 carry posture flags (listed, never
+skipped). Two rounds: `run --round 1` makes the first `--round1-seeds` (default 4) takes per group, `triage`, then
+`run --round 2` the rest; `run` skips every `failing` group whose recipe hash (prompt, constraints, length, band, cfg) is
+unchanged (`--ignore-status` overrides; set `status = "ok"` + `forced = true` by hand to force one). Measured on sit1
+(2026-12-02, 152 loop takes, no gate fired): `seat.stool.rest.seat64` 8/8 on the floor and `seat.chair.old.fidget` 7/8
+flagged, the two groups to re-prompt.
 
 `hubcheck <dir> [--hub-root <dir>] [--out hubcheck.json]` (AN44b, numpy only): for takes whose `.prov.json` names
 `from_hub` / `to_hub`, the first / last frame vs that hub pose (`recipes/hubs.toml`; relative sources resolve against

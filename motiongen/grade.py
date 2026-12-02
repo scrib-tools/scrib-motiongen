@@ -11,6 +11,9 @@ gates that are physical, not fitted to the owner's labels (doc section 3, "Hard 
 - `mirror_candidate` (a flag, never a gate): a turn-in-place that turns the wrong way but by the right amount. The
   graph mirrors clips, so a wrong-way take is a relabel, not a fault (doc section 2).
 
+Posture checks (MQ1, `posture.py`, `recipes/postures.toml`): per-family pose checks over a take's frames, written as
+advisory `flags` (never gates) with the worst value; rules match the take's file stem (activity, phase, band, take).
+
 Group triage: a prompt group (one recipe job: the stem without its take number) where >= 2/3 of the takes hit a gate
 (4 of 6) is `failing`: regenerate the prompt with a changed constraint instead of reviewing its takes.
 
@@ -90,8 +93,8 @@ def turn_target(activity: str) -> tuple[float, int] | None:
     return None
 
 
-def grade_clip(path: Path) -> tuple[str, dict]:
-    """(group, grade) for one BVH; grade = {type, gates, mirror_candidate, metrics, source}."""
+def grade_clip(path: Path, postures=None) -> tuple[str, dict]:
+    """(group, grade) for one BVH; grade = {type, gates, mirror_candidate, metrics, source, flags, posture}."""
     prov_path = path.with_suffix(".prov.json")
     prov = json.loads(prov_path.read_text(encoding="utf-8")) if prov_path.exists() else {}
     activity, group = activity_of(path.stem, prov), group_of_stem(path.stem)
@@ -129,15 +132,24 @@ def grade_clip(path: Path) -> tuple[str, dict]:
             mirror = wrong_way and m["turn_err_deg"] <= TURN_ERR_DEG  # mirroring it would pass the magnitude gate
     if kind in TURN_TYPES and m["steps"] == 0:
         gates.append("no_step")
-    return group, {"type": kind, "gates": gates, "mirror_candidate": mirror, "metrics": m, "source": "py"}
+    g = {"type": kind, "gates": gates, "mirror_candidate": mirror, "metrics": m, "source": "py", "flags": []}
+    if postures:
+        from .posture import check_take
+        take_id = path.stem  # `<activity>.<phase>.<band>.<nn>` or a link id: rules can match the band
+        res = check_take(path, take_id, postures)
+        if res:
+            g["posture"] = res
+            g["flags"] = sorted({r["flag"] for r in res if not r["ok"]})
+    return group, g
 
 
-def grade_dir(root: Path) -> dict:
-    """Grades for every BVH under `root` plus `_groups` triage; keys are file stems (= prov ids)."""
+def grade_dir(root: Path, postures=None) -> dict:
+    """Grades for every BVH under `root` plus `_groups` triage; keys are file stems (= prov ids). `postures` = MQ1
+    rules (None = none)."""
     out: dict = {}
     groups: dict[str, dict] = {}
     for f in collect([str(root)]):
-        group, g = grade_clip(f)
+        group, g = grade_clip(f, postures)
         out[f.stem] = g
         gr = groups.setdefault(group, {"failing": False, "gated": 0, "total": 0})
         gr["total"] += 1
@@ -155,7 +167,7 @@ def write_json_atomic(path: Path, data: dict) -> None:
 
 
 def summary(grades: dict) -> list[str]:
-    rows = ["| group | type | gated / total | gates | mirror | failing |", "|---|---|---|---|---|---|"]
+    rows = ["| group | type | gated / total | gates | posture flags | mirror | failing |", "|---|---|---|---|---|---|---|"]
     by: dict[str, list[dict]] = {}
     for stem, g in grades.items():
         if not stem.startswith("_"):
@@ -167,8 +179,13 @@ def summary(grades: dict) -> list[str]:
             for x in g["gates"]:
                 counts[x] = counts.get(x, 0) + 1
         gr = grades["_groups"][name]
+        flags: dict[str, int] = {}
+        for g in gs:
+            for x in g.get("flags", []):
+                flags[x] = flags.get(x, 0) + 1
         rows.append(f"| {name} | {gs[0]['type']} | {gr['gated']} / {gr['total']} | "
                     + (" ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "-")
+                    + " | " + (" ".join(f"{k[8:]} {v}" for k, v in sorted(flags.items())) or "-")
                     + f" | {sum(g['mirror_candidate'] for g in gs) or '-'} | {'FAILING' if gr['failing'] else '-'} |")
     gsum = grades["_groups"].values()
     rows.append(f"{sum(g['gated'] for g in gsum)} of {sum(g['total'] for g in gsum)} takes gated; "
@@ -204,7 +221,11 @@ def cmd_grade(args) -> int:
     if not collect([str(root)]):
         print(f"motiongen grade: no .bvh files under {root}")
         return 1
-    grades = grade_dir(root)
+    postures = None
+    if not args.no_posture:
+        from .posture import DEFAULT_POSTURES, load_postures
+        postures = load_postures(Path(args.postures) if args.postures else DEFAULT_POSTURES)
+    grades = grade_dir(root, postures)
     out = Path(args.out) if args.out else root / "grades.json"
     write_json_atomic(out, grades)
     print("\n".join(summary(grades)))
@@ -220,6 +241,8 @@ def add_parser(sub) -> None:
     p = sub.add_parser("grade", help="physical reject gates + prompt-group triage for generated clips -> grades.json")
     p.add_argument("dir", help="folder of generated clips (recursive), e.g. 'animation packs/generated/loco1'")
     p.add_argument("--out", help="output path (default <dir>/grades.json)")
+    p.add_argument("--postures", help="posture rules TOML (MQ1; default motiongen/recipes/postures.toml)")
+    p.add_argument("--no-posture", action="store_true", help="skip the posture checks (gates only, fast)")
     p.add_argument("--verdicts", nargs="?", const="", default=None,
                    help="also print gated vs the owner's verdicts (default <dir>/verdicts.toml)")
     p.set_defaults(fn=cmd_grade)

@@ -15,6 +15,7 @@ from pathlib import Path
 from . import TOOL_VERSION
 from .hubs import HubError
 from .recipe import Job, RecipeError, job_hubs, load_bands, load_recipes, plan, plan_line
+from .triage import ROUND1_SEEDS, load_status, skip_failing
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_STEPS = 50
@@ -33,7 +34,11 @@ def _bands_path(args) -> Path:
 def _plan(args) -> tuple[list[Job], object]:
     bands = load_bands(_bands_path(args))
     acts = load_recipes([Path(p) for p in args.recipes])
-    jobs = plan(acts, bands, only=args.only, max_batch=args.batch)
+    rnd = getattr(args, "round", None)
+    first = getattr(args, "round1_seeds", ROUND1_SEEDS) if rnd else None
+    jobs = plan(acts, bands, only=args.only, max_batch=args.batch, first_chunk=first)
+    if rnd == 1:
+        jobs = [j for j in jobs if j.variants[0] == 0]
     return jobs, bands
 
 
@@ -172,6 +177,10 @@ def run_jobs(jobs: list[Job], worker, args, bands, out: Path, log_path: Path | N
 def cmd_run(args) -> int:
     out = Path(args.out)
     jobs, bands = _plan(args)
+    if not args.ignore_status:
+        jobs, skipped = skip_failing(jobs, load_status(out))
+        for g in sorted({f"{j.activity}.{j.phase}.{j.band}" for j in skipped}):
+            print(f"[motiongen] skip failing prompt group {g} (recipes.status.toml; change the recipe or --ignore-status)")
     todo = [j for j in jobs if args.force or not j.done(out)]
     print(f"[motiongen] {len(jobs)} jobs planned, {len(jobs) - len(todo)} already done, {len(todo)} to run "
           f"(steps {args.steps}, batch <= {args.batch}, {args.precision}, postprocess {'off' if args.no_postprocess else 'on'})")
@@ -297,6 +306,9 @@ def main(argv=None) -> int:
         p.add_argument("--bands", help="bands.json (default: <out>/bands.json if present, else motiongen/default_bands.json)")
         p.add_argument("--only", action="append", help="activity id glob (repeatable), e.g. 'sit.*'")
         p.add_argument("--batch", type=int, default=DEFAULT_BATCH, help=f"max samples per GPU batch (default {DEFAULT_BATCH})")
+        p.add_argument("--round", type=int, choices=[1, 2], help="MQ9 two-round generation: 1 = the first --round1-seeds "
+                       "takes per prompt group, 2 = the rest (after `motiongen triage`); omit for one pass")
+        p.add_argument("--round1-seeds", type=int, default=ROUND1_SEEDS, help=f"round-1 takes per group (default {ROUND1_SEEDS})")
 
     def gen(p):
         p.add_argument("--steps", type=int, default=DEFAULT_STEPS, help=f"diffusion steps (default {DEFAULT_STEPS}; Kimodo's CLI uses 100)")
@@ -316,6 +328,7 @@ def main(argv=None) -> int:
     common(p, True)
     gen(p)
     p.add_argument("--force", action="store_true", help="regenerate jobs whose outputs exist")
+    p.add_argument("--ignore-status", action="store_true", help="also run prompt groups marked failing (recipes.status.toml)")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("bench", help="speed matrix (steps, batch, precision, postprocess)")
     common(p, True)
@@ -341,6 +354,9 @@ def main(argv=None) -> int:
     from .poses import add_parser as add_poses
 
     add_poses(sub)
+    from .triage import add_parser as add_triage
+
+    add_triage(sub)
     p = sub.add_parser("joints", help="write the SOMA-77 joint list file")
     p.add_argument("--path", default=str(HERE / "soma77_joints.txt"))
     p.set_defaults(fn=cmd_joints)
