@@ -52,7 +52,7 @@ notes = "mined (motiongen mine): a rejected chair take that sat on the floor hol
 [[pose]]
 id = "chair.stand.front"
 from = "hub:stand.idle"
-place = { x = 0.0, z = 0.35, yaw = 0 }  # back to the chair, calves ~0.05 m from the seat's front edge
+place = { x = 0.0, z = 0.45, yaw = 0 }  # back to the chair, 0.20 m clear of the seat edge: room to turn (BG-182; 0.35 put a foot on the seat)
 assert = { lowest = [-0.01, 0.04], trunk_pitch_deg = [0, 10] }
 notes = "stand.idle placed only: still the hub"
 
