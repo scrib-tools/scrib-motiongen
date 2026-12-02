@@ -267,3 +267,20 @@ and `C:\mbtest\motionbricks`), or any file named like a BONES-SEED take (`..._00
 Licences: MotionBricks code Apache-2.0, the SOMA model under the NVIDIA Open Model Agreement (claims no ownership of
 outputs; ship the agreement if the weights are ever redistributed, which this repo never does), TensorRT under NVIDIA's
 SLA, all inside this offline tool; Scrib ships only the clips.
+
+## creature: UniMate clips on the game's creature skeletons (MQ25)
+
+`python -m motiongen creature <step> motiongen/recipes/creatures.toml [--only guar,...]`, one step at a time:
+
+| Step | What | Where it runs |
+|---|---|---|
+| `export` | dump each creature's Morrowind keyframes (`creatures_bpy.py dump`), plan the reference clips (`creatures.plan_refs`: loops squeezed to whole cycles in UniMate's 60-frame window, the attack spread over it), write a reference GLB whose rest is the NIF node rest (the skin bind pose is scattered on some rigs) | UniMate venv (pip `bpy` + io_scene_mw), CPU, seconds |
+| `rig` | UniMate `rig_preprocess` (rule labels), stops for review; fix `rig/annotation.json` by hand (sides are the creature's own: +X is left for a body facing +Z; quadruped front legs `Left Front Thigh`...), then `rig --build` (keeps it as `annotation.reviewed.json`). `creatures_rig.py` turns off stage 4's dataset-cleaning clip filters (a calm idle is "low activity", a fast strike "discontinuous") | UniMate venv, CPU, seconds |
+| `generate` | in-betweening with frames 0,1,-2,-1 kept (the reference's loop ends / the attack's start and end), `reps` takes per action; waits for `vram_mb` free first (the GPU is shared) | UniMate venv, CUDA |
+| `build` | decode (`creatures_unimate.py`, FK from `tpos_offsets`), transfer onto the game skeleton (`creatures.unimate_moved`), heading drift fix + root warp (a walk lands on Morrowind's own travel for those cycles; UniMate's own share is kept as a gate), back to Morrowind's tempo, loop closure, zero-phase low-pass, GLB per take on the skeleton's exact joints, read back and verified; metrics for every take and for Morrowind's own clips (`takes.json`) | Kimodo venv, CPU, seconds |
+| `pick` | gates (own travel >= 50 % of Morrowind's, skate <= Morrowind's + 0.10, GLB FK error) then the lowest jitter, per creature and action (none passing: the least bad, marked); copies the picks to `out`, writes `picks.json`, `picks.md`, `picks.ron.txt` (the Scrib `animation/sources.ron` lines) | Kimodo venv |
+
+Inputs: the user's own Morrowind meshes extracted to `paths.meshes`, the game skeletons dumped by Scrib
+(`MQ25_SKELETON_DIR=... cargo test -p mw_bake --test it creature_lab_real_install::dump_creature_skeletons -- --ignored`).
+Everything under `work` and `meshes` stays local (Bethesda data). UniMate: code MIT, weights CC BY-NC 4.0 used locally
+only; its clips may ship (Scrib DECISIONS 2026-12-02/03).

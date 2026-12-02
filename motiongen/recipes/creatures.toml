@@ -1,0 +1,83 @@
+# MQ25: UniMate creature clips for the game's own creature skeletons (README "Creatures").
+# `python -m motiongen creature <step> motiongen/recipes/creatures.toml` with step = export | rig | generate | build | pick.
+#
+# Prompts follow UniML3D's caption style (UniMate data_process/vlm_caption/prompts.py, read 2026-12-03): every training
+# caption opens with "An object", never names a species ("Do NOT identify the species"), uses generic body parts
+# (front legs, hind legs, head, tail, wings, jaw) and says "in place" only for motion without translation.
+# A species-named prompt is out of distribution; the guar walk keeps one such case as a measured A/B ("walk_named").
+
+[paths]
+unimate = "C:/mbtest/unimate"                         # UniMate clone (MIT code; CC BY-NC weights: local only)
+unimate_python = "C:/mbtest/unimate/.venv/Scripts/python.exe"
+exp_dir = "outputs/unimate_uniml3d_f60_v3"            # relative to the clone
+addon_parent = "C:/mbtest"                            # folder holding io_scene_mw
+meshes = "C:/mbtest/mwdata/meshes"                    # the user's own Morrowind meshes (extracted, never committed)
+skeletons = "C:/mbtest/mwdata/skeletons"              # the game bake's rest skeletons (<skeleton>.skeleton.json)
+work = "C:/mbtest/out/mq25"                           # dumps, reference GLBs, rigs, samples (local)
+out = "D:/Gamedev/Bevyrrowind/animation packs/unimate_creatures"   # the Scrib library folder of source `unimate_creatures`
+
+[generate]
+cfg_scale = 3.0
+keep_frames = "0,1,-2,-1"        # the reference's loop ends / idle stance (two frames each: pose and velocity)
+seed = 25                        # run seed; takes differ by rep (UniMate draws new noise per rep)
+vram_mb = 2500                   # free VRAM to wait for before a batch (MQ17 peak 1.6 GB reserved; the GPU is shared)
+
+# zero-phase Butterworth low-pass (order 2) on joint rotations (log map) and the root, Hz at 30 fps
+[filter]
+idle = 3.0
+walk = 6.0
+run = 8.0
+attack = 8.0
+
+[gates]
+travel_actions = ["walk", "run"]
+min_speed_share = 0.5            # walk/run speed >= 50 % of Morrowind's same clip
+# no raw-seam gate: the kept end frames are the reference's, so every take of a loop has the same raw seam (reported in
+# takes.json; close_loop removes it)
+skate_margin = 0.10              # skate ratio <= Morrowind's + 0.10
+max_verify_cm = 0.05             # FK of the written GLB vs the in-memory clip
+
+[[creature]]
+id = "guar"
+skeleton = "guar"
+nif = "r/guar.nif"
+kf = "r/xguar.kf"
+rest_rotation = ""   # the node rest stands upright (MQ17 needed x90 on the skin bind pose)
+actions.idle = { group = "idle", kind = "loop", reps = 4, prompts = ["An object stands in place and breathes, swaying its tail."] }
+actions.walk = { group = "walkforward", kind = "loop", reps = 4, prompts = ["An object walks forward."] }
+actions.walk_named = { group = "walkforward", kind = "loop", reps = 3, prompts = ["A dinosaur walks forward."], of = "walk", trial = true }
+actions.run = { group = "runforward", kind = "loop", reps = 3, prompts = ["An object runs forward."] }
+actions.attack = { group = "attack1", kind = "oneshot", reps = 4, prompts = ["An object attacks forward with its head."] }
+
+[[creature]]
+id = "nixhound"
+skeleton = "nix-hound"
+nif = "r/nixhound.nif"
+kf = "r/xnixhound.kf"
+rest_rotation = ""
+actions.idle = { group = "idle", kind = "loop", reps = 4, prompts = ["An object stands in place and breathes."] }
+actions.walk = { group = "walkforward", kind = "loop", reps = 4, prompts = ["An object walks forward on four legs."] }
+actions.run = { group = "runforward", kind = "loop", reps = 3, prompts = ["An object runs forward on four legs."] }
+actions.attack = { group = "attack1", kind = "oneshot", reps = 4, prompts = ["An object lunges forward and bites."] }
+
+[[creature]]
+id = "mudcrab"
+skeleton = "mudcrab"
+nif = "r/cavemudcrab.nif"
+kf = "r/xcavemudcrab.kf"
+rest_rotation = ""
+actions.idle = { group = "idle", kind = "loop", reps = 4, prompts = ["An object stands in place and breathes."] }
+actions.walk = { group = "walkforward", kind = "loop", reps = 4, prompts = ["An object walks forward on its legs."] }
+actions.run = { group = "runforward", kind = "loop", reps = 3, prompts = ["An object runs forward on its legs."] }
+actions.attack = { group = "attack1", kind = "oneshot", reps = 4, prompts = ["An object strikes forward with its claws."] }
+
+[[creature]]
+id = "cliffracer"
+skeleton = "cliff_racer"
+nif = "r/cliffracer.nif"
+kf = "r/xcliffracer.kf"
+rest_rotation = ""
+actions.idle = { group = "idle", kind = "loop", reps = 4, prompts = ["An object hovers in place, flapping its wings."] }
+actions.walk = { group = "walkforward", kind = "loop", reps = 4, prompts = ["An object flies forward, flapping its wings."] }
+actions.run = { group = "runforward", kind = "loop", reps = 3, prompts = ["An object flies forward fast, flapping its wings."] }
+actions.attack = { group = "attack1", kind = "oneshot", reps = 4, prompts = ["An object swoops forward and strikes with its tail."] }

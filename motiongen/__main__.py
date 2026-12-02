@@ -360,6 +360,9 @@ def main(argv=None) -> int:
     from .triage import add_parser as add_triage
 
     add_triage(sub)
+    from .creature_cmd import add_parser as add_creature
+
+    add_creature(sub)
     p = sub.add_parser("joints", help="write the SOMA-77 joint list file")
     p.add_argument("--path", default=str(HERE / "soma77_joints.txt"))
     p.set_defaults(fn=cmd_joints)
