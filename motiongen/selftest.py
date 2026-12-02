@@ -890,6 +890,28 @@ joints = [["Chest", [0, 30, 0]]]
             check(needle in str(e), f"poses reject {label}: {str(e)[:90]}")
 
 
+def param_checks(check) -> None:
+    """Pose parameters: an override moves the pose by exactly the change; unknown names and bad expressions refused."""
+    from .poses import PoseBook, PoseError, default_poses, parse_poses_text, resolve, split_ref
+
+    check(resolve("surface+0.05", {"surface": 0.48}) == 0.53 and resolve("surface-0.02", {"surface": 0.5}) == 0.48
+          and split_ref("a.b@surface=0.54") == ("a.b", {"surface": 0.54}), "pose params: expressions and refs parse")
+    book = PoseBook(Path(os.environ["MOTIONGEN_HUB_ROOT"]) if os.environ.get("MOTIONGEN_HUB_ROOT") else None, default_poses())
+    try:
+        a, b = book.build("chair.sit").values, book.build("chair.sit@surface=0.54").values
+        check(abs(b["pelvis_height"] - a["pelvis_height"] - 0.06) < 1e-6 and abs(b["trunk_pitch_deg"] - a["trunk_pitch_deg"]) < 1e-6,
+              f"pose params: chair.sit@surface=0.54 sits exactly 6 cm higher, same trunk ({a['pelvis_height']} -> {b['pelvis_height']})")
+    except PoseError as e:
+        check("not found" in str(e), f"pose params: hub takes not on this machine, build check skipped: set MOTIONGEN_HUB_ROOT ({str(e)[:60]})")
+    for what, fn in (("unknown override", lambda: book.build("chair.sit@depth=0.5")),
+                     ("unknown name in a pose", lambda: parse_poses_text(chr(10).join(['[[pose]]', 'id = "a"', 'from = "hub:x"', 'place = { y = "seat+0.05" }', '']), "t.toml"))):
+        try:
+            fn()
+            check(False, f"pose params: {what} refused")
+        except PoseError as e:
+            check(True, f"pose params: {what} refused ({str(e)[:70]})")
+
+
 def triage_checks(check, d: Path) -> None:
     """MQ1 posture rules and MQ9 recipe triage (no GPU)."""
     import numpy as np
@@ -1108,6 +1130,7 @@ def main() -> int:
         pose_checks(check, Path(d))
         piece_checks(check, Path(d))
         triage_checks(check, Path(d))
+    param_checks(check)
 
     print(f"selftest: {'FAILED ' + str(fails) if fails else 'all ok'}")
     return 1 if fails else 0
