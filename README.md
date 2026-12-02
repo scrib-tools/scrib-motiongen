@@ -51,6 +51,12 @@ file stem matches a rule's globs with the key-pose vocabulary (`pelvis_height`, 
 (pelvis height per band: the sit1 takes that slid to the floor bottom out at 0.12-0.38 m) with feet down. `--no-posture`
 skips them; `--postures <toml>` swaps the rules.
 
+`critic <dir> [--verdicts [toml]] [--mode rot|pos] [--root full|inplace] [--device cuda]` (MQ3 trial, needs torch):
+MotionCritic (ICLR 2025) score per take, SOMA-77 mapped to SMPL-24 axis-angle at 24 fps in 60-frame windows, written to
+`grades.json` as an advisory `critic` field (never a gate); `--verdicts` prints AUC vs the owner's verdicts. The model is
+not in this repo (its code has no licence file): clone it outside, `--critic-home` / `MOTIONCRITIC_HOME`, and run with a
+venv that has torch. Measured 2026-12-02 on loco1 + loco2: within-group AUC 0.52 (chance), so it is not a pre-filter.
+
 `triage <dir> [--verdicts <toml>]` (MQ9): judge recipes before takes. Grades the run (gates + posture flags), writes
 `<dir>/recipes.status.toml` and prints a keep-rate table per prompt group, worst first. A group is `failing` when >= 2/3
 of its takes are gated or the owner rated >= 4 and kept none; `suspect` when >= 2/3 carry posture flags (listed, never

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""motiongen CLI: `plan`, `run`, `bench`, `selftest`, `stats`, `grade`, `hubcheck`, `link`, `joints`. See README.md."""
+"""motiongen CLI: `plan`, `run`, `bench`, `selftest`, `stats`, `grade`, `critic`, `hubcheck`, `link`, `joints`. See README.md."""
 
 from __future__ import annotations
 
@@ -354,6 +354,9 @@ def main(argv=None) -> int:
     from .poses import add_parser as add_poses
 
     add_poses(sub)
+    from .critic import add_parser as add_critic
+
+    add_critic(sub)
     from .triage import add_parser as add_triage
 
     add_triage(sub)
