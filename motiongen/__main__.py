@@ -338,6 +338,9 @@ def main(argv=None) -> int:
     from .link_worker import add_parser as add_link
 
     add_link(sub)
+    from .poses import add_parser as add_poses
+
+    add_poses(sub)
     p = sub.add_parser("joints", help="write the SOMA-77 joint list file")
     p.add_argument("--path", default=str(HERE / "soma77_joints.txt"))
     p.set_defaults(fn=cmd_joints)

@@ -30,8 +30,9 @@ import numpy as np
 
 from . import TOOL_VERSION, soma
 from .hubcheck import BODY_JOINTS
-from .links import (DEFAULT_MB_ROOT, MB_FPS, POSES_PER_TOKEN, TRIM_FRAMES, LinkJob, PoseRef, link_plan_line,
-                    load_links, plan_links)
+from .links import (DEFAULT_MB_ROOT, MB_FPS, POSES_PER_TOKEN, TRIM_FRAMES, LinkJob, PieceJob, PoseRef,
+                    link_plan_line, load_links, plan_links)
+from .poses import BODY, PoseBook, load_poses
 
 MODEL_NAME = "MotionBricks-SOMA-RP-v1"
 HAND_MODES = ("slerp", "model")
@@ -42,12 +43,16 @@ WRISTS = ("LeftHand", "RightHand")  # the slerped joints are these and every joi
 
 
 class Sources:
-    """Pose source BVHs, read once: T-pose locals + root (m)."""
+    """Pose source BVHs, read once: T-pose locals + root (m); key poses (`pose:`) built by a `PoseBook` as one frame."""
 
-    def __init__(self, root: Path | None):
+    def __init__(self, root: Path | None, book: PoseBook | None = None):
         self.root = root
+        self.book = book if book is not None else PoseBook(root)
 
     def clip(self, ref: PoseRef) -> tuple[np.ndarray, np.ndarray, Path]:
+        if ref.pose:
+            b = self.book.build(ref.pose)
+            return b.local[None].copy(), b.root[None].copy(), Path(f"pose:{ref.pose}")
         path = ref.resolve(self.root)
         if not path.exists():
             raise FileNotFoundError(f"{ref.label()}: {path} not found (relative paths resolve against --hub-root)")
@@ -260,12 +265,21 @@ class MotionBricksWorker:
         from motionbricks.model.config import MotionBricksInferenceConfig
 
         wp = self.wp
-        self.ctx.update_from_poses(wp.array(ctx_mb, dtype=wp.transform, device=self.dev), stream=self.eng.stream)
-        self.tgt.update_from_poses(wp.array(tgt_mb, dtype=wp.transform, device=self.dev), stream=self.eng.stream)
+        # The input arrays are uploaded on the device's default stream and read on the engine's stream: wait for the
+        # upload, and keep the arrays alive until the engine is done. Without both, a generation could read a stale or
+        # freed input and return the context pose as the motion (2026-12-02: keys missed by exactly the stand-to-sit
+        # distance, 86 deg / 62 cm, on the first call and now and then after; MQ20 spike).
+        ctx_wp = wp.array(ctx_mb, dtype=wp.transform, device=self.dev)
+        tgt_wp = wp.array(tgt_mb, dtype=wp.transform, device=self.dev)
+        wp.synchronize_device(self.dev)
+        self.ctx.update_from_poses(ctx_wp, stream=self.eng.stream)
+        self.tgt.update_from_poses(tgt_wp, stream=self.eng.stream)
         cfg = MotionBricksInferenceConfig(allowed_token_counts=tokens, correct_generated_diff=correct)
         t = time.perf_counter()
         self.eng.generate_animation(self.ctx, self.tgt, self.out, config=cfg)
         self.eng.synchronize()
+        wp.synchronize_device(self.dev)
+        del ctx_wp, tgt_wp
         ms = (time.perf_counter() - t) * 1e3
         n = self.out.num_frames
         return self.out.poses.numpy()[:n].copy(), self.out.foot_contacts.numpy()[:n].copy(), ms
@@ -277,7 +291,11 @@ class MotionBricksWorker:
 # ---------------------------------------------------------------- jobs
 
 
-def _ref_prov(ref: PoseRef, path: Path, frame: int, end: str) -> dict:
+def _ref_prov(ref: PoseRef, path: Path, frame: int, end: str, sources: Sources | None = None) -> dict:
+    if ref.pose:
+        b = sources.book.build(ref.pose) if sources is not None else None
+        hub = {f"{end}_hub": b.hub} if b is not None and b.hub else {}
+        return {f"{end}_pose": ref.pose, **hub}
     if ref.hub:
         return {f"{end}_hub": ref.hub}
     return {f"{end}_clip": {"path": str(path), "frame": frame}}
@@ -325,7 +343,7 @@ def run_job(job: LinkJob, worker, sources: Sources, out: Path, hand_mode: str = 
         "tool": "motiongen", "tool_version": TOOL_VERSION, **worker.provenance,
         "date": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "id": job.stem(), "link": job.id, "kind": job.kind, "take": job.take,
-        **_ref_prov(job.src, spath, k, "from"), **_ref_prov(job.dst, dpath, h, "to"),
+        **_ref_prov(job.src, spath, k, "from", sources), **_ref_prov(job.dst, dpath, h, "to", sources),
         "context_frames": ci, "target_frames": ti, "target_poses": job.target_poses,
         "allowed_tokens": list(job.tokens), "placement": job.placement, "endpoint_correction": True,
         "hand_mode": hand_mode,
@@ -437,6 +455,129 @@ def run_hub_loop(job: LinkJob, worker, sources: Sources, out: Path, hand_mode: s
     return stats
 
 
+PEN_REPORT_CM = 2.0  # penetration deeper than this counts a frame in `frames_over` (report threshold, a measure only)
+
+
+def penetration(world: np.ndarray, solids) -> list[dict]:
+    """Body joints (`poses.BODY`) inside the floor (y < 0) or inside a solid box, over a piece's frames (T, 77, 3):
+    per solid, the deepest point (cm: its distance to the nearest face), its joint and frame, and the frames deeper
+    than `PEN_REPORT_CM`."""
+    ix = soma.rest()["index"]
+    j = [ix[n] for n in BODY]
+    p = world[:, j]
+    out = []
+    boxes = [("floor", None)] + [(f"solid{i}", b) for i, b in enumerate(solids)]
+    for name, b in boxes:
+        if b is None:
+            depth = np.maximum(0.0, -p[..., 1])
+        else:
+            lo, hi = np.array(b[0]), np.array(b[1])
+            inside = np.all((p > lo) & (p < hi), -1)
+            depth = np.where(inside, np.minimum(p - lo, hi - p).min(-1), 0.0)
+        f, k = np.unravel_index(int(np.argmax(depth)), depth.shape)
+        out.append({"solid": name, **({"box": [list(b[0]), list(b[1])]} if b is not None else {}),
+                    "max_cm": round(float(depth[f, k]) * 100, 2), "joint": BODY[k], "frame": int(f),
+                    "frames_over": int((depth.max(-1) * 100 > PEN_REPORT_CM).sum())})
+    return out
+
+
+def run_pose_piece(job: PieceJob, worker, sources: Sources, out: Path, hand_mode: str = "slerp") -> dict:
+    """MQ10b pose piece: one MotionBricks segment per key after the first, each from the last 4 output frames
+    (context) to the key (target), endpoint correction on, so every key is reached exactly. Joined = segment 1 +
+    every later segment without its first frame (it repeats the previous key). `hold_s` repeats a key frame after the
+    piece reaches it (the first key's hold comes before segment 1). Placement `pose` keeps each key where its pose puts
+    it (placed poses share the slot frame); `feet` / `root` / {dx, dz, dyaw} place it against the context as a link."""
+    t0 = time.perf_counter()
+    names = soma.rest()["names"]
+    hands = {names[i] for i in hand_joints()} if hand_mode == "slerp" else set()
+    corrected = tuple(j for j in BODY_JOINTS if j not in hands)
+    k0 = job.keys[0]
+    l0, r0, p0 = sources.clip(k0.ref)
+    f0 = Sources.frame_of(k0.ref, len(l0))
+    ci = [max(0, f0 - POSES_PER_TOKEN + 1 + i) for i in range(POSES_PER_TOKEN)]
+    loc = [l0[f0][None]] * (1 + k0.hold)
+    rt = [r0[f0][None]] * (1 + k0.hold)
+    con = [np.full((1 + k0.hold, 4), np.nan)]
+    ctx = (np.concatenate([l0[ci], np.repeat(l0[f0][None], k0.hold, 0)])[-POSES_PER_TOKEN:],
+           np.concatenate([r0[ci], np.repeat(r0[f0][None], k0.hold, 0)])[-POSES_PER_TOKEN:])
+    keys = [{"name": k0.name, "pose": k0.ref.label(), "frame": k0.hold, "hold": k0.hold,
+             "error": body_error(l0[f0], r0[f0], l0[f0], r0[f0])}]
+    segs = []
+    n = 1 + k0.hold
+    for k in job.keys[1:]:
+        kl, kr, _ = sources.clip(k.ref)
+        h = Sources.frame_of(k.ref, len(kl))
+        ti = [min(len(kl) - 1, h + i) for i in range(job.target_poses)]
+        tgt = (kl[ti], kr[ti]) if k.placement == "pose" else place_target(ctx, (kl[ti], kr[ti]), k.placement)
+        s = _segment(worker, ctx, tgt, k.tokens, hand_mode, corrected)
+        sl, sr, sc = s["local"][1:], s["root"][1:], s["contacts"][1:]
+        loc += [sl, np.repeat(sl[-1:], k.hold, 0)]
+        rt += [sr, np.repeat(sr[-1:], k.hold, 0)]
+        con += [sc, np.full((k.hold, sc.shape[1]), np.nan)]
+        n += len(sl)
+        keys.append({"name": k.name, "pose": k.ref.label(), "frame": n - 1, "hold": k.hold,
+                     "error": body_error(sl[-1], sr[-1], tgt[0][0], tgt[1][0])})
+        n += k.hold
+        segs.append({"to": k.name, "frames": len(s["local"]), "tokens": (len(s["local"]) + TRIM_FRAMES) // POSES_PER_TOKEN,
+                     "allowed_tokens": list(k.tokens), "placement": k.placement,
+                     "correction": {"start": s["corr_start"], "end": s["corr_end"]},
+                     "generate_ms": round(s["ms"], 2), "deterministic": s["deterministic"]})
+        L, R = np.concatenate(loc), np.concatenate(rt)
+        ctx = (L[-POSES_PER_TOKEN:], R[-POSES_PER_TOKEN:])
+    local, root = np.concatenate(loc), np.concatenate(rt)
+    contacts = np.concatenate(con)
+    bvh, prov_path = job.outputs(out)
+    bvh.parent.mkdir(parents=True, exist_ok=True)
+    soma.write_bvh(bvh, local, root, MB_FPS)
+    world = soma.world_positions(local, root)
+    stats = {
+        "frames": len(local), "seconds": round(len(local) / MB_FPS, 3), "tokens": [s["tokens"] for s in segs],
+        "keys": keys, "segments": segs,
+        "start_error": keys[0]["error"], "end_error": keys[-1]["error"],
+        "key_error_max_deg": max(k["error"]["rot_max_deg"] for k in keys),
+        "correction": {"start": segs[0]["correction"]["start"], "end": segs[-1]["correction"]["end"],
+                       "max_deg": max(max(s["correction"]["start"]["rot_max_deg"], s["correction"]["end"]["rot_max_deg"])
+                                      for s in segs),
+                       "joints": "body without the slerped wrists" if hands else "body"},
+        "penetration": penetration(world, job.solids),
+        "wrist_speed_max_deg_s": wrist_speed_max(local, MB_FPS),
+        "deterministic": all(s["deterministic"] for s in segs),
+        "generate_ms": round(sum(s["generate_ms"] for s in segs), 2),
+    }
+    first = _ref_prov(job.src, p0, f0, "from", sources)
+    last = _ref_prov(job.dst, Path(""), 0, "to", sources)
+    prov = {
+        "tool": "motiongen", "tool_version": TOOL_VERSION, **worker.provenance,
+        "date": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "id": job.stem(), "link": job.id, "kind": job.kind, "take": job.take, **first, **last,
+        "target_poses": job.target_poses, "endpoint_correction": True, "hand_mode": hand_mode,
+        **({"hand_slerp": {"joints": len(hands), "roots": list(WRISTS), "ease": "smoothstep", "per": "segment",
+                           "from": "last context pose", "to": "key pose"}} if hands else {}),
+        **stats, "recipe": job.source,
+        "bvh": {"skeleton": "somaskel77", "units": "cm", "up": "+Y", "rest_pose": "standard T-pose",
+                "hips_translation": "absolute (cm); the Hips OFFSET is a dummy (0,100,0)"},
+        "contacts": bvh.with_suffix(".contacts.json").name,
+        "reproduce": "same poses, keys, tokens, placement, model precision (deterministic: see field)",
+    }
+    bvh.with_suffix(".contacts.json").write_text(json.dumps({
+        "columns": ["heel_l", "toe_l", "heel_r", "toe_r"], "fps": MB_FPS, "hold_frames": "null (held key pose)",
+        "contacts": [[None if np.isnan(x) else round(float(x), 3) for x in r] for r in contacts]}), encoding="utf-8")
+    tmp = prov_path.with_name(prov_path.name + ".tmp")
+    tmp.write_text(json.dumps(prov, indent=2), encoding="utf-8")
+    os.replace(tmp, prov_path)
+    stats["wall_ms"] = round((time.perf_counter() - t0) * 1e3, 1)
+    return stats
+
+
+def _piece_row(job: PieceJob, s: dict) -> str:
+    pen = "; ".join(f"{p['solid']} {p['max_cm']:.1f} {p['joint']}@{p['frame']} ({p['frames_over']}f)"
+                    for p in s["penetration"])
+    seg = "+".join(f"{g['frames']}" for g in s["segments"])
+    return (f"| {job.stem()} | {' -> '.join(k['name'] for k in s['keys'])} | {s['frames']} ({seg}) | "
+            f"{s['key_error_max_deg']:.2f} | {s['correction']['max_deg']:.1f} | {pen} | {s['generate_ms']:.1f} | "
+            f"{'yes' if s['deterministic'] else 'NO'} |")
+
+
 def _row(job: LinkJob, s: dict) -> str:
     c = s["correction"]
     e = lambda d: f"{d['rot_max_deg']:.2f}/{d['root_cm']:.2f}"
@@ -450,7 +591,8 @@ def _row(job: LinkJob, s: dict) -> str:
 def cmd_link(args) -> int:
     out = Path(args.out)
     hub_root = Path(args.hub_root) if args.hub_root else out
-    jobs = plan_links(load_links([Path(p) for p in args.recipes]), hub_root, args.only)
+    poses = load_poses(Path(args.poses)) if args.poses else None
+    jobs = plan_links(load_links([Path(p) for p in args.recipes], poses=poses), hub_root, args.only, poses=poses)
     todo = [j for j in jobs if args.force or not j.done(out)]
     if args.plan:
         for j in jobs:
@@ -464,21 +606,27 @@ def cmd_link(args) -> int:
     worker = MotionBricksWorker(args.precision, Path(args.trt_cache))
     print(f"[motiongen link] engine {MODEL_NAME} {args.precision} loaded in {worker.load_s:.2f} s; "
           f"hand_mode {args.hand_mode}")
-    sources = Sources(hub_root)
+    sources = Sources(hub_root, PoseBook(hub_root, poses))
     rows = ["| take | from -> to | frames | start err deg/cm | end err deg/cm | correction start deg joint / cm | "
             "correction end deg joint / cm | ms | deterministic |", "|---|---|---|---|---|---|---|---|---|"]
+    prow = ["| piece | keys | frames (segments) | key err max deg | correction max deg | penetration cm joint@frame "
+            "(frames > 2 cm) | ms | deterministic |", "|---|---|---|---|---|---|---|---|"]
+    runners = {"hub_loop": run_hub_loop, "pose_piece": run_pose_piece}
     try:
         for i, job in enumerate(todo):
-            s = (run_hub_loop if job.kind == "hub_loop" else run_job)(job, worker, sources, out, args.hand_mode)
+            s = runners.get(job.kind, run_job)(job, worker, sources, out, args.hand_mode)
             rec = {"ts": dt.datetime.now().isoformat(timespec="seconds"), "job": job.stem(), "kind": job.kind,
                    "from": job.src.label(), "to": job.dst.label(), **s}
             with (out / "jobs.jsonl").open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
-            rows.append(_row(job, s))
+            (prow if job.kind == "pose_piece" else rows).append(_piece_row(job, s) if job.kind == "pose_piece" else _row(job, s))
             print(f"[{i + 1}/{len(todo)}] {job.stem()}: {s['frames']} frames, {s['generate_ms']:.1f} ms", flush=True)
     finally:
         worker.close()
-    print("\n".join(rows))
+    if len(rows) > 2:
+        print("\n".join(rows))
+    if len(prow) > 2:
+        print("\n".join(prow))
     print(f"[motiongen link] {len(todo)} takes in {time.perf_counter() - t_start:.1f} s wall "
           f"(engine load {worker.load_s:.2f} s); first generation includes the CUDA graph capture")
     return 0
@@ -489,6 +637,7 @@ def add_parser(sub) -> None:
     p.add_argument("recipes", nargs="+", help="link recipe TOML files ([[link]] / [[loop_seam]] / [[hub_loop]] tables)")
     p.add_argument("--out", required=True, help="output root; takes go to <out>/<id>/<id>.<nn>.bvh")
     p.add_argument("--hub-root", help="root that relative hub sources and clip paths resolve against (default --out)")
+    p.add_argument("--poses", help="key pose TOML for `pose:` refs (default motiongen/recipes/poses.toml)")
     p.add_argument("--only", action="append", help="link id glob (repeatable)")
     p.add_argument("--precision", choices=["fp16", "fp32"], default="fp16", help="TensorRT plan (fp16 = the cached one)")
     p.add_argument("--trt-cache", default=str(Path(os.environ.get("MOTIONGEN_MOTIONBRICKS") or DEFAULT_MB_ROOT) / ".trt-cache"),

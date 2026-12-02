@@ -469,6 +469,9 @@ def link_checks(check) -> None:
     kinds = {k: sum(j.kind == k for j in sit) for k in ("link", "hub_loop")}
     check(kinds["link"] == 96 and kinds["hub_loop"] >= 6,
           f"sit-batch1-links.toml (AN26a): {kinds['link']} enter/exit takes + {kinds['hub_loop']} hub loops plan")
+    bed = plan_links(load_links([HERE / "recipes" / "bed-chain-links.toml"]), Path("gen"))
+    check(len(bed) == 18 and all(j.kind == "pose_piece" for j in bed) and bed[-1].keys[2].ref.pose == "bed.sit.edge.b52",
+          f"bed-chain-links.toml (MQ20): {len(bed)} pose-piece takes plan against recipes/poses.toml")
     row = link_plan_line(by["link.seat.chair.enter.00"])
     check(" hub:stand.idle -> hub:sit.chair  tokens 8-14 (26-50f) placement feet target_poses 4" in row, f"link plan line: {row.strip()}")
     seam = by["seam.sit.chair.rest.00"]
@@ -483,7 +486,7 @@ def link_checks(check) -> None:
     bad = {
         "tokens out of range": (head + hubs2 + "tokens = 5\n", "tokens = 5"),
         "tokens and seconds": (head + hubs2 + "tokens = 8\nseconds = 1.0\n", "not both"),
-        "a bad pose ref": (head + 'from = "stand.idle"\nto = "hub:sit.chair"\n', "expected 'hub:<id>'"),
+        "a bad pose ref": (head + 'from = "stand.idle"\nto = "hub:sit.chair"\n', "expected 'pose:<id>', 'hub:<id>'"),
         "an unknown hub": (head + 'from = "hub:fly"\nto = "hub:sit.chair"\n', "no hub 'fly'"),
         "a bad placement": (head + hubs2 + 'placement = "air"\n', "placement = 'air'"),
         "a seam placement": ('[[loop_seam]]\nid = "a.b"\nclip = "x.bvh"\nvariants = [{ placement = "feet" }]\n', "placement is fixed"),
@@ -800,6 +803,167 @@ def hub_pose_smoke(check, bands) -> None:
         check(keyed == [0, job.num_frames - 1], f"Kimodo's create_conditions accepts them (no stats needed): frames {keyed} conditioned")
 
 
+def pose_checks(check, d: Path) -> None:
+    """MQ10a key poses on a synthetic T-pose take: place, joint offsets, two-bone IK, measures, asserts, parse errors."""
+    import math
+
+    import numpy as np
+
+    from . import soma
+    from .poses import PoseBook, PoseError, heading, parse_poses_text, positions
+
+    T = 5
+    take = d / "tpose.bvh"
+    soma.write_bvh(take, np.broadcast_to(np.eye(3), (T, 77, 3, 3)).copy(), np.tile([0.3, 0.95, -0.2], (T, 1)), 30.0)
+    src = take.as_posix()
+    defs = parse_poses_text(f"""
+[[pose]]
+id = "t"
+from = "clip:{src}#2"
+[[pose]]
+id = "placed"
+from = "pose:t"
+place = {{ x = 1.0, z = -2.0, yaw = 90, y = 0.5 }}
+[[pose]]
+id = "reach"
+from = "pose:placed"
+ik = {{ hand_r = {{ height = 1.2, forward = 0.35, side = 0.25 }}, foot_l = {{ height = 0.3, forward = 0.2, side = 0.12 }} }}
+assert = {{ hand_r_height = [1.15, 1.25], foot_l_forward = [0.5, 0.6] }}
+[[pose]]
+id = "twist"
+from = "pose:t"
+joints = [["Chest", [0, 30, 0]]]
+""", "<t>")
+    book = PoseBook(d, defs, {})
+    t, pl, rc, tw = (book.build(i) for i in ("t", "placed", "reach", "twist"))
+    check(abs(math.degrees(heading(t.local, t.root))) < 0.5 and t.values["lowest"] < t.values["pelvis_height"],
+          f"T-pose heading {math.degrees(heading(t.local, t.root)):.2f} deg (+Z; the SOMA rest hips are 0.07 deg off), lowest joint {t.values['lowest_joint']} below the pelvis")
+    check(abs(pl.values["heading_deg"] - 90) < 1e-6 and np.allclose(pl.root, [1.0, 0.5, -2.0])
+          and abs(pl.values["hand_l_side"] - t.values["hand_l_side"]) < 1e-9,
+          f"place: heading 90 deg, pelvis at (1, 0.5, -2); character-frame measures unchanged by placement")
+    v = rc.values
+    r = soma.rest()["index"]
+    up = [r[n] for n in ("Hips", "Spine1", "Chest", "Head", "LeftArm", "RightShoulder")]
+    g0, g1 = soma.globals_from_locals(pl.local[None])[0], soma.globals_from_locals(rc.local[None])[0]
+    check(abs(v["hand_r_height"] - 1.2) < 1e-3 and abs(v["hand_r_forward"] - 0.35) < 1e-3 and abs(v["hand_r_side"] - 0.25) < 1e-3
+          and abs(v["foot_l_height"] - 0.3) < 1e-3 and abs(v["foot_l_forward"] - 0.2) < 1e-3
+          and all(x["miss_cm"] < 0.1 for x in rc.ik.values()),
+          f"two-bone IK from a straight T-pose limb: hand and foot on their character-frame targets ({rc.ik})")
+    check(float(soma.angle_deg(g0[up], g1[up]).max()) < 1e-6
+          and float(soma.angle_deg(g0[[r["RightHand"], r["LeftFoot"]]], g1[[r["RightHand"], r["LeftFoot"]]]).max()) < 1e-4,
+          "IK: joints above the chains untouched, hand and foot keep their world rotation")
+    check(rc.asserts["hand_r_height"]["ok"] and not rc.asserts["foot_l_forward"]["ok"] and rc.hub is None and pl.hub is None,
+          "asserts: a hit and a flagged miss; a pushed pose is not a hub")
+    pc = positions(tw.local, tw.root)
+    ch = r["Chest"]
+    check(float(soma.angle_deg(tw.local[ch], t.local[ch])) > 29.9 and np.allclose(pc[r["Spine2"]], positions(t.local, t.root)[r["Spine2"]]),
+          "joints: Chest turned 30 deg, joints below it unmoved")
+    far = parse_poses_text(f'[[pose]]\nid = "far"\nfrom = "clip:{src}#0"\nik = {{ hand_l = {{ height = 3.0, forward = 1.0, side = 0.2 }} }}\n', "<t>")
+    fb = PoseBook(d, far, {}).build("far")
+    check(fb.ik["hand_l"]["reach"] > 1 and fb.ik["hand_l"]["miss_cm"] > 10, f"IK out of reach: clamped and reported {fb.ik}")
+    bad = {
+        "an unknown key": ('[[pose]]\nid = "a"\nfrom = "hub:x"\nspeed = 1\n', "unknown keys"),
+        "a bad source": ('[[pose]]\nid = "a"\nfrom = "x.bvh"\n', "expected 'hub:<id>'"),
+        "an unknown joint": ('[[pose]]\nid = "a"\nfrom = "hub:x"\njoints = [["Elbow", [0, 0, 0]]]\n', "no SOMA-77 joint"),
+        "an incomplete IK target": ('[[pose]]\nid = "a"\nfrom = "hub:x"\nik = { hand_l = { height = 1 } }\n', "all three"),
+        "an unknown assert": ('[[pose]]\nid = "a"\nfrom = "hub:x"\nassert = { tail_height = [0, 1] }\n', "unknown asserts"),
+        "a pose loop": ('[[pose]]\nid = "a"\nfrom = "pose:b"\n[[pose]]\nid = "b"\nfrom = "pose:a"\n', "loop"),
+    }
+    from .poses import assert_score, mine
+    lifted = d / "lifted.bvh"
+    soma.write_bvh(lifted, np.broadcast_to(np.eye(3), (4, 77, 3, 3)).copy(), np.array([[0, 0.95, 0], [0, 1.2, 0], [0, 1.5, 0], [0, 1.1, 0]]), 30.0)
+    rows = mine([take, lifted], {"pelvis_height": (1.45, 1.55)}, 5, 1)
+    check(rows[0]["path"] == str(lifted) and rows[0]["frame"] == 2 and rows[0]["score"] == 0.0 and len(rows) == 2
+          and abs(assert_score({"x": 3.0}, {"x": (0.0, 1.0)}) - 2.0) < 1e-9,
+          "mine: best frame per take, the exact fit first (score 0); a miss of 2 range widths scores 2")
+    for label, (text, needle) in bad.items():
+        try:
+            parse_poses_text(text, "<bad>")
+            check(False, f"poses reject {label}")
+        except PoseError as e:
+            check(needle in str(e), f"poses reject {label}: {str(e)[:90]}")
+
+
+def piece_checks(check, d: Path) -> None:
+    """MQ10b pose piece on the CPU stand-in worker: chained segments, holds, keys exact, provenance, penetration."""
+    import numpy as np
+
+    from . import soma
+    from .link_worker import Sources, run_pose_piece
+    from .links import parse_links_text, plan_links, link_plan_line
+    from .poses import PoseBook, parse_poses_text
+
+    take = d / "tpose.bvh"  # written by pose_checks
+    src = take.as_posix()
+    defs = parse_poses_text(f"""
+[[pose]]
+id = "a"
+from = "clip:{src}#0"
+place = {{ x = 0.0, z = 0.0, yaw = 0 }}
+[[pose]]
+id = "b"
+from = "pose:a"
+place = {{ x = 0.5, z = 1.0, yaw = 90, y = 0.6 }}
+joints = [["Spine1", [20, 0, 0]]]
+[[pose]]
+id = "c"
+from = "pose:a"
+place = {{ x = 1.0, z = 2.0 }}
+""", "<t>")
+    text = """
+[[pose_piece]]
+id = "t.piece"
+keys = [
+  { pose = "pose:a", name = "Start", hold_s = 0.1 },
+  { pose = "pose:b", name = "Mid", tokens = 6, hold_s = 0.2 },
+  { pose = "pose:c", name = "End", tokens = 7 },
+]
+solids = [{ min = [-5.0, 0.0, -5.0], max = [5.0, 0.7, 5.0] }]
+variants = [{}, { tokens = [8, [6, 9]] }]
+"""
+    recipes = parse_links_text(text, "<t>", {}, defs)
+    jobs = plan_links(recipes, d, poses=defs, hubs={})
+    check([j.stem() for j in jobs] == ["t.piece.00", "t.piece.01"] and jobs[1].keys[1].tokens == (8,)
+          and jobs[1].keys[2].tokens == (6, 7, 8, 9) and jobs[0].keys[1].hold == 6 and jobs[0].keys[0].hold == 3,
+          "pose_piece plan: one job per variant, per-segment tokens, hold_s -> frames (30 Hz)")
+    line = link_plan_line(jobs[0])
+    check("pose_piece pose:a [Start] hold 3f -6 (18f) pose-> pose:b [Mid] hold 6f -7 (22f) pose-> pose:c [End]  target" in line and "solids 1" in line,
+          f"pose_piece plan line: {line.strip()}")
+    sources = Sources(d, PoseBook(d, defs, {}))
+    from .selftest import FakeLinkWorker
+    s = run_pose_piece(jobs[0], FakeLinkWorker(), sources, d / "piece", "slerp")
+    bvh, prov = jobs[0].outputs(d / "piece")
+    L, R = soma.read_soma_bvh(bvh)[:2]
+    pv = json.loads(prov.read_text(encoding="utf-8"))
+    want = (1 + 3) + (18 - 1) + 6 + (22 - 1)
+    kf = [k["frame"] for k in pv["keys"]]
+    book = sources.book
+    errs = [float(soma.angle_deg(L[f], book.build(p).local).max()) for f, p in zip(kf, "abc")]
+    check(len(L) == want and kf == [3, 20, 47] and max(errs) < 1e-2 and np.abs(R[kf[1]] - book.build("b").root).max() < 1e-5
+          and np.abs(L[kf[1]:kf[1] + 7] - L[kf[1]]).max() < 1e-5,
+          f"pose_piece: {len(L)} frames = hold + 18 + hold + 22 joined, every key exact at frames {kf} ({max(errs):.1e} deg), "
+          "the Mid hold repeats its pose")
+    pen = {p["solid"]: p for p in pv["penetration"]}
+    check([k["name"] for k in pv["keys"]] == ["Start", "Mid", "End"] and len(pv["segments"]) == 2
+          and pv["segments"][0]["frames"] == 18 and pen["solid0"]["max_cm"] > 0 and "floor" in pen
+          and pv["kind"] == "pose_piece" and pv["from_pose"] == "a" and pv["to_pose"] == "c",
+          f"pose_piece provenance: key names + frames, 2 segments, penetration (solid0 {pen['solid0']['max_cm']} cm "
+          f"{pen['solid0']['joint']}), from_pose / to_pose")
+    for label, (body, needle) in {
+        "one key": ('[[pose_piece]]\nid = "a.b"\nkeys = [{ pose = "pose:a" }]\n', "2+ tables"),
+        "tokens on the first key": ('[[pose_piece]]\nid = "a.b"\nkeys = [{ pose = "pose:a", tokens = 6 }, { pose = "pose:b" }]\n', "first key"),
+        "an unknown pose": ('[[pose_piece]]\nid = "a.b"\nkeys = [{ pose = "pose:a" }, { pose = "pose:zz" }]\n', "no pose 'zz'"),
+        "a short variant": ('[[pose_piece]]\nid = "a.b"\nkeys = [{ pose = "pose:a" }, { pose = "pose:b" }, { pose = "pose:c" }]\n'
+                            'variants = [{ tokens = [6] }]\n', "one entry per segment"),
+        "duplicate names": ('[[pose_piece]]\nid = "a.b"\nkeys = [{ pose = "pose:a", name = "X" }, { pose = "pose:b", name = "X" }]\n', "unique"),
+    }.items():
+        try:
+            parse_links_text(body, "<bad>", {}, defs)
+            check(False, f"pose_piece rejects {label}")
+        except RecipeError as e:
+            check(needle in str(e), f"pose_piece rejects {label}: {str(e)[:90]}")
+
+
 def main() -> int:
     fails = 0
 
@@ -812,7 +976,7 @@ def main() -> int:
     seat_families = {"seat_floor", "seat_chair", "seat_bench", "seat_stool", "seat_chair_old"}  # AN26a sit-batch1
     check(bands.placeholder and set(bands.points) == {"seat", "table", "counter", "bed", "ground"} | seat_families,
           "default_bands.json: 5 placeholder kinds + 5 seat family kinds")
-    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if p.name != "hubs.toml" and not p.name.startswith("links-") and not p.name.endswith("-links.toml"))
+    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if p.name not in ("hubs.toml", "poses.toml") and not p.name.startswith("links-") and not p.name.endswith("-links.toml"))
     acts = load_recipes(recipes)
     jobs = plan(acts, bands)
     check(len(acts) >= 3, f"{len(recipes)} recipe files, {len(acts)} activities parse")
@@ -876,6 +1040,9 @@ def main() -> int:
     grade_checks(check)
     hubcheck_checks(check)
     link_checks(check)
+    with tempfile.TemporaryDirectory() as d:
+        pose_checks(check, Path(d))
+        piece_checks(check, Path(d))
 
     print(f"selftest: {'FAILED ' + str(fails) if fails else 'all ok'}")
     return 1 if fails else 0

@@ -3,7 +3,9 @@
 
 A link is one MotionBricks in-betweening from a context pose (the last 4 frames up to `from`) to a target pose (the
 first `target_poses` frames from `to`); a loop seam links a clip's end back to its own start; a hub loop (AN26a) is a
-loop take made exact on a hub: link hub -> clip start, the clip, link clip end -> the same hub, joined in one take. Format: README "link".
+loop take made exact on a hub: link hub -> clip start, the clip, link clip end -> the same hub, joined in one take; a
+pose piece (MQ10b) chains one segment per key through 2+ key poses (`pose:` from `recipes/poses.toml`, hubs or clip
+frames), with holds. Format: README "link".
 Pose sources are hubs (`recipes/hubs.toml`) or kept SOMA-77 takes; poses from MotionBricks' bundled BONES samples are
 refused (NVIDIA Sample Data Evaluation License: evaluation only, no distributed derivatives).
 """
@@ -20,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .hubs import Hub, HubError, default_hubs
+from .poses import PoseBook, PoseError, default_poses
 from .recipe import ID_RE, RecipeError
 
 MB_FPS = 30  # MotionBricks SOMA model space (30 Hz)
@@ -33,6 +36,11 @@ SEAM_KEYS = {"id", "clip", "tokens", "seconds", "target_poses", "variants", "not
 HUB_LOOP_KEYS = {"id", "hub", "clip", "tokens", "seconds", "target_poses", "variants", "notes"}
 HUB_LOOP_TOKENS = (6, 10)  # hub loops: two short links (hub -> clip start, clip end -> hub), the model picks
 VARIANT_KEYS = {"tokens", "seconds", "placement", "target_poses"}
+PIECE_KEYS = {"id", "keys", "variants", "solids", "target_poses", "notes"}
+PIECE_KEY_KEYS = {"pose", "name", "tokens", "seconds", "hold_s", "placement"}
+PIECE_VARIANT_KEYS = {"tokens", "seconds"}
+PIECE_PLACEMENTS = ("pose", "feet", "root")  # pose = the key where its source puts it (a placed pose: the slot frame)
+NAME_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9 _.-]*$")
 PLACEMENTS = ("feet", "root")
 CLIP_RE = re.compile(r"^clip:(?P<path>.+?)#(?P<at>start|end|\d+)$")
 BONES_NAME_RE = re.compile(r"__A\d+(_M)?\.bvh$", re.IGNORECASE)  # BONES-SEED take naming (`..._001__A549.bvh`)
@@ -73,17 +81,21 @@ def refuse_sample(path: Path, where: str) -> None:
 
 @dataclass(frozen=True)
 class PoseRef:
-    """One end of a link: a hub (frame from hubs.toml) or a clip frame (`start` = 0, `end` = last, or an index)."""
-    kind: str  # "hub" | "clip"
-    path: str  # BVH as written (hub source or clip path)
+    """One end of a link: a hub (frame from hubs.toml), a clip frame (`start` = 0, `end` = last, or an index) or a key
+    pose (poses.toml: one built frame, `path` empty)."""
+    kind: str  # "hub" | "clip" | "pose"
+    path: str  # BVH as written (hub source or clip path); "" for a pose
     at: str  # "start" | "end" | frame index as text
     hub: str | None = None
+    pose: str | None = None
 
     def resolve(self, root: Path | None) -> Path:
         p = Path(self.path)
         return p if p.is_absolute() else (Path(root) if root is not None else Path.cwd()) / p
 
     def label(self) -> str:
+        if self.pose:
+            return f"pose:{self.pose}"
         return f"hub:{self.hub}" if self.hub else f"clip:{Path(self.path).name}#{self.at}"
 
 
@@ -91,7 +103,16 @@ def _err(src: str, where: str, msg: str) -> RecipeError:
     return RecipeError(f"{src}: {where}: {msg}")
 
 
-def _pose_ref(src: str, where: str, v: Any, end: str, hubs) -> PoseRef:
+def _pose_ref(src: str, where: str, v: Any, end: str, hubs, poses=None) -> PoseRef:
+    if isinstance(v, str) and v.startswith("pose:"):
+        pid = v[5:].strip()
+        try:
+            table = default_poses() if poses is None else poses
+        except PoseError as e:
+            raise _err(src, where, f"cannot load the pose table: {e}") from e
+        if pid not in table:
+            raise _err(src, where, f"no pose '{pid}' (poses: {sorted(table)})")
+        return PoseRef("pose", "", "0", None, pid)
     if isinstance(v, str) and v.startswith("hub:"):
         hid = v[4:].strip()
         try:
@@ -104,7 +125,7 @@ def _pose_ref(src: str, where: str, v: Any, end: str, hubs) -> PoseRef:
         return PoseRef("hub", h.source, str(h.frame), hid)
     m = CLIP_RE.match(v) if isinstance(v, str) else None
     if not m or not m["path"].lower().endswith(".bvh"):
-        raise _err(src, where, f"{v!r}: expected 'hub:<id>' or 'clip:<path.bvh>#{end}' (or '#<frame>')")
+        raise _err(src, where, f"{v!r}: expected 'pose:<id>', 'hub:<id>' or 'clip:<path.bvh>#{end}' (or '#<frame>')")
     return PoseRef("clip", m["path"], m["at"])
 
 
@@ -187,15 +208,142 @@ class LinkRecipe:
     more_dst: list[PoseRef] = field(default_factory=list)  # hub_loop: further clips (one take each per variant)
 
 
-def parse_links_text(text: str, src: str, hubs=None) -> list[LinkRecipe]:
+@dataclass(frozen=True)
+class PieceKey:
+    """One key of a pose piece: its pose, name (written to the provenance), the segment that arrives at it (tokens,
+    placement; none for the first key) and the frames it is held."""
+    ref: PoseRef
+    name: str
+    tokens: tuple[int, ...] | None
+    hold: int  # frames the key pose is held after the piece reaches it (before the next segment)
+    placement: str | dict
+
+
+@dataclass
+class PieceRecipe:
+    id: str
+    keys: list[PieceKey]
+    variants: list[dict]
+    solids: list[tuple[tuple[float, ...], tuple[float, ...]]]
+    target_poses: int
+    source: str = ""
+    kind: str = "pose_piece"
+
+
+@dataclass
+class PieceJob:
+    id: str
+    take: int
+    keys: list[PieceKey]  # tokens resolved for this variant
+    solids: list[tuple[tuple[float, ...], tuple[float, ...]]]
+    target_poses: int
+    source: str
+    kind: str = "pose_piece"
+
+    @property
+    def src(self) -> PoseRef:
+        return self.keys[0].ref
+
+    @property
+    def dst(self) -> PoseRef:
+        return self.keys[-1].ref
+
+    def stem(self) -> str:
+        return f"{self.id}.{self.take:02d}"
+
+    def outputs(self, root: Path) -> tuple[Path, Path]:
+        d = Path(root) / self.id
+        return d / f"{self.stem()}.bvh", d / f"{self.stem()}.prov.json"
+
+    def done(self, root: Path) -> bool:
+        return all(p.exists() for p in self.outputs(root))
+
+
+def _num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _parse_piece(src: str, t: dict, hubs, poses) -> PieceRecipe:
+    lid = t.get("id")
+    where = f"pose_piece '{lid}'"
+    keys_t = t.get("keys")
+    if not isinstance(keys_t, list) or len(keys_t) < 2 or not all(isinstance(k, dict) for k in keys_t):
+        raise _err(src, where, "keys must be a list of 2+ tables { pose = ..., name = ..., tokens = ..., hold_s = ... }")
+    keys: list[PieceKey] = []
+    for i, k in enumerate(keys_t):
+        w = f"{where}.keys[{i}]"
+        if set(k) - PIECE_KEY_KEYS:
+            raise _err(src, w, f"unknown keys {sorted(set(k) - PIECE_KEY_KEYS)} (allowed: {sorted(PIECE_KEY_KEYS)})")
+        if "pose" not in k:
+            raise _err(src, w, "missing 'pose'")
+        ref = _pose_ref(src, f"{w}.pose", k["pose"], "start", hubs, poses)
+        name = k.get("name", f"key{i}")
+        if not isinstance(name, str) or not NAME_KEY_RE.match(name):
+            raise _err(src, f"{w}.name", f"{name!r}: a short name (letters, digits, space, _ . -)")
+        hold_s = k.get("hold_s", 0.0)
+        if not _num(hold_s) or hold_s < 0:
+            raise _err(src, f"{w}.hold_s", f"{hold_s!r}: seconds >= 0")
+        if i == 0:
+            if {"tokens", "seconds", "placement"} & set(k):
+                raise _err(src, w, "the first key starts the piece: no tokens, seconds or placement")
+            tokens, placement = None, "pose"
+        else:
+            tokens = _tokens(src, w, k) or tuple(range(DEFAULT_TOKENS[0], DEFAULT_TOKENS[-1] + 1))
+            pl = k.get("placement", "pose")
+            if pl in PIECE_PLACEMENTS:
+                placement = pl
+            else:
+                placement = _placement(src, f"{w}.placement", pl)
+        keys.append(PieceKey(ref, name, tokens, round(float(hold_s) * MB_FPS), placement))
+    names = [k.name for k in keys]
+    if len(set(names)) != len(names):
+        raise _err(src, where, f"key names must be unique: {names}")
+    nseg = len(keys) - 1
+    variants = t.get("variants", [{}])
+    if not isinstance(variants, list) or not variants or not all(isinstance(v, dict) for v in variants):
+        raise _err(src, f"{where}.variants", "must be a non-empty list of tables")
+    for j, v in enumerate(variants):
+        w = f"{where}.variants[{j}]"
+        if set(v) - PIECE_VARIANT_KEYS or len(v) > 1:
+            raise _err(src, w, f"one of {sorted(PIECE_VARIANT_KEYS)}: a list with one entry per segment ({nseg})")
+        for kk, lst in v.items():
+            if not isinstance(lst, list) or len(lst) != nseg:
+                raise _err(src, f"{w}.{kk}", f"a list with one entry per segment ({nseg})")
+            for e in lst:
+                _tokens(src, f"{w}.{kk}", {kk: e})
+    solids = []
+    for j, b in enumerate(t.get("solids", [])):
+        ok = (isinstance(b, dict) and set(b) == {"min", "max"} and all(
+            isinstance(b[x], list) and len(b[x]) == 3 and all(_num(c) for c in b[x]) for x in ("min", "max"))
+            and all(lo < hi for lo, hi in zip(b["min"], b["max"])))
+        if not ok:
+            raise _err(src, f"{where}.solids[{j}]", "{ min = [x, y, z], max = [x, y, z] } (m, piece frame, min < max)")
+        solids.append((tuple(float(c) for c in b["min"]), tuple(float(c) for c in b["max"])))
+    tp = _target_poses(src, f"{where}.target_poses", t.get("target_poses", POSES_PER_TOKEN))
+    return PieceRecipe(lid, keys, variants, solids, tp, src)
+
+
+def piece_variant_keys(r: PieceRecipe, v: dict) -> list[PieceKey]:
+    """The recipe's keys with one variant's per-segment tokens / seconds applied."""
+    if not v:
+        return list(r.keys)
+    (kk, lst), = v.items()
+    out = [r.keys[0]]
+    for k, e in zip(r.keys[1:], lst):
+        out.append(PieceKey(k.ref, k.name, _tokens(r.source, r.id, {kk: e}), k.hold, k.placement))
+    return out
+
+
+def parse_links_text(text: str, src: str, hubs=None, poses=None) -> list[LinkRecipe | PieceRecipe]:
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise RecipeError(f"{src}: TOML error: {e}") from e
-    if set(data) - {"link", "loop_seam", "hub_loop"}:
-        raise RecipeError(f"{src}: unknown top-level keys {sorted(set(data) - {'link', 'loop_seam', 'hub_loop'})} "
-                          "(a link recipe has [[link]], [[loop_seam]] and [[hub_loop]] tables)")
-    out: list[LinkRecipe] = []
+    top = {"link", "loop_seam", "hub_loop", "pose_piece"}
+    if set(data) - top:
+        raise RecipeError(f"{src}: unknown top-level keys {sorted(set(data) - top)} "
+                          "(a link recipe has [[link]], [[loop_seam]], [[hub_loop]] and [[pose_piece]] tables)")
+    out: list[LinkRecipe | PieceRecipe] = []
     for kind, keys in (("link", LINK_KEYS), ("loop_seam", SEAM_KEYS), ("hub_loop", HUB_LOOP_KEYS)):
         for i, t in enumerate(data.get(kind, [])):
             where = f"{kind}[{i}]"
@@ -209,8 +357,8 @@ def parse_links_text(text: str, src: str, hubs=None) -> list[LinkRecipe]:
                 for req in ("from", "to"):
                     if req not in t:
                         raise _err(src, where, f"missing '{req}'")
-                a = _pose_ref(src, f"{where}.from", t["from"], "end", hubs)
-                b = _pose_ref(src, f"{where}.to", t["to"], "start", hubs)
+                a = _pose_ref(src, f"{where}.from", t["from"], "end", hubs, poses)
+                b = _pose_ref(src, f"{where}.to", t["to"], "start", hubs, poses)
                 placement = _placement(src, f"{where}.placement", t.get("placement", "feet"))
                 default_tokens = DEFAULT_TOKENS
             else:
@@ -249,8 +397,14 @@ def parse_links_text(text: str, src: str, hubs=None) -> list[LinkRecipe]:
                     _target_poses(src, w, v["target_poses"])
             extra = [PoseRef("clip", c, "start") for c in clips[1:]] if kind == "hub_loop" else []
             out.append(LinkRecipe(lid, kind, a, b, tokens, placement, tp, variants, src, extra))
+    for i, t in enumerate(data.get("pose_piece", [])):
+        if set(t) - PIECE_KEYS:
+            raise _err(src, f"pose_piece[{i}]", f"unknown keys {sorted(set(t) - PIECE_KEYS)} (allowed: {sorted(PIECE_KEYS)})")
+        if not isinstance(t.get("id"), str) or not ID_RE.match(t["id"]):
+            raise _err(src, f"pose_piece[{i}]", f"id {t.get('id')!r} must be dotted lowercase")
+        out.append(_parse_piece(src, t, hubs, poses))
     if not out:
-        raise RecipeError(f"{src}: no [[link]], [[loop_seam]] or [[hub_loop]] tables")
+        raise RecipeError(f"{src}: no [[link]], [[loop_seam]], [[hub_loop]] or [[pose_piece]] tables")
     ids = [r.id for r in out]
     dups = sorted({x for x in ids if ids.count(x) > 1})
     if dups:
@@ -258,15 +412,15 @@ def parse_links_text(text: str, src: str, hubs=None) -> list[LinkRecipe]:
     return out
 
 
-def load_links(paths: list[Path], hubs=None) -> list[LinkRecipe]:
-    out: list[LinkRecipe] = []
+def load_links(paths: list[Path], hubs=None, poses=None) -> list[LinkRecipe | PieceRecipe]:
+    out: list[LinkRecipe | PieceRecipe] = []
     seen: dict[str, str] = {}
     for p in paths:
         try:
             text = Path(p).read_text(encoding="utf-8")
         except OSError as e:
             raise RecipeError(f"{p}: {e}") from e
-        for r in parse_links_text(text, str(p), hubs):
+        for r in parse_links_text(text, str(p), hubs, poses):
             if r.id in seen:
                 raise RecipeError(f"{p}: link '{r.id}' already defined in {seen[r.id]}")
             seen[r.id] = str(p)
@@ -274,14 +428,27 @@ def load_links(paths: list[Path], hubs=None) -> list[LinkRecipe]:
     return out
 
 
-def plan_links(recipes: list[LinkRecipe], hub_root: Path | None, only: list[str] | None = None) -> list[LinkJob]:
+def _refuse_ref(ref: PoseRef, hub_root: Path | None, book: PoseBook, where: str) -> None:
+    path = book.source_path(ref.pose) if ref.pose else ref.resolve(hub_root)
+    refuse_sample(path, where)
+
+
+def plan_links(recipes: list[LinkRecipe | PieceRecipe], hub_root: Path | None, only: list[str] | None = None,
+               poses=None, hubs=None) -> list[LinkJob | PieceJob]:
     """One job per take (variant). Every pose source is resolved against `hub_root` and checked for sample data."""
     jobs = []
+    book = PoseBook(hub_root, poses, hubs)
     for r in recipes:
         if only and not any(fnmatch.fnmatchcase(r.id, pat) for pat in only):
             continue
+        if isinstance(r, PieceRecipe):
+            for k in r.keys:
+                _refuse_ref(k.ref, hub_root, book, f"{r.source}: pose_piece '{r.id}' key '{k.name}'")
+            for n, v in enumerate(r.variants):
+                jobs.append(PieceJob(r.id, n, piece_variant_keys(r, v), r.solids, r.target_poses, r.source))
+            continue
         for ref, end in ((r.src, "from"), *((d, "to") for d in [r.dst, *r.more_dst])):
-            refuse_sample(ref.resolve(hub_root), f"{r.source}: {r.kind} '{r.id}'.{end}")
+            _refuse_ref(ref, hub_root, book, f"{r.source}: {r.kind} '{r.id}'.{end}")
         n = 0
         for dst in [r.dst, *r.more_dst]:
             for k, v in enumerate(r.variants):
@@ -294,7 +461,20 @@ def plan_links(recipes: list[LinkRecipe], hub_root: Path | None, only: list[str]
     return jobs
 
 
-def link_plan_line(j: LinkJob, state: str = "todo") -> str:
+def _tok_label(tokens: tuple[int, ...]) -> str:
+    a, b = link_frames(tokens[0]), link_frames(tokens[-1])
+    t = str(tokens[0]) if len(tokens) == 1 else f"{tokens[0]}-{tokens[-1]}"
+    return f"{t} ({a}f)" if a == b else f"{t} ({a}-{b}f)"
+
+
+def link_plan_line(j: LinkJob | PieceJob, state: str = "todo") -> str:
+    if isinstance(j, PieceJob):
+        parts = [f"{j.keys[0].ref.label()} [{j.keys[0].name}]" + (f" hold {j.keys[0].hold}f" if j.keys[0].hold else "")]
+        for k in j.keys[1:]:
+            pl = k.placement if isinstance(k.placement, str) else "dx{dx:+.2f} dz{dz:+.2f} dyaw{dyaw:+.0f}".format(**k.placement)
+            parts.append(f"-{_tok_label(k.tokens)} {pl}-> {k.ref.label()} [{k.name}]" + (f" hold {k.hold}f" if k.hold else ""))
+        return (f"{state:4}  {j.stem():40} pose_piece {' '.join(parts)}  target_poses {j.target_poses}"
+                + (f" solids {len(j.solids)}" if j.solids else ""))
     pl = j.placement if isinstance(j.placement, str) else "dx{dx:+.2f} dz{dz:+.2f} dyaw{dyaw:+.0f}".format(**j.placement)
     tok = str(j.tokens[0]) if len(j.tokens) == 1 else f"{j.tokens[0]}-{j.tokens[-1]}"
     return (f"{state:4}  {j.stem():40} {j.kind:9} {j.src.label()} -> {j.dst.label()}  tokens {tok} ({j.frames_label()}) "

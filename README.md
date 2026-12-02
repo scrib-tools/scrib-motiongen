@@ -108,6 +108,48 @@ error; poses and hand keys share Kimodo's < 20 joint-position keyframes. `plan` 
 end); `.prov.json` gets `from_hub` / `to_hub`, and its `constraints` hold each pose's hub, source, source frame and
 frames.
 
+## Key poses and pose pieces (MQ10a, MQ10b)
+
+Scrib spec [motion-quality.md](https://github.com/scrib-tools/Scrib/blob/main/bevyrrowind/docs/specs/motion-quality.md)
+"Pose-first generation" and "As built". A **key pose** (`motiongen/recipes/poses.toml`, `motiongen/poses.py`, numpy
+only) is a frame of one of our own takes, then pushed:
+
+```toml
+[[pose]]
+id = "bed.lie.b52"
+from = "hub:lie.bed"                              # or "clip:<take.bvh>#<frame>" | "pose:<id>"
+place = { x = 0.0, z = 0.0, yaw = 180, y = 0.62 } # slot frame: pelvis XZ (m), heading (deg, 0 = +Z), pelvis height (m)
+joints = [["Chest", [0, -20, 0]]]                 # local offsets (deg), M = Rx Ry Rz, right-multiplied
+ik = { hand_l = { height = 0.59, forward = 0.08, side = 0.24 } }   # two-bone IK, character frame (m)
+assert = { lowest = [0.545, 0.62], trunk_pitch_deg = [80, 100] }  # printed; a failed assert is a flag
+```
+
+Character frame: origin = pelvis XZ on the floor, +Z = heading = (left hip - right hip) x up (defined lying down), `side`
+outward per limb (as the Kimodo hand keys). Asserts: `<point>_<height|forward|side>` for pelvis, chest, head, hand,
+elbow, knee and foot (`_l` / `_r`), `lowest` (lowest of the 26 body joints), `trunk_pitch_deg`, `heading_deg`.
+
+- `motiongen poses [ids] [--hub-root <dir>] [--out <dir>] [--strict]`: build, print measures, IK reach / miss and
+  asserts; `--out` writes each pose as a 1 s still BVH (for `clip-preview`).
+- `motiongen mine <dirs...> (--pose <id> | --assert <name>=<lo>,<hi> ...) [--top N] [--stride n]`: the frame of each
+  take that best fits the asserts (sum of misses over range widths), best first, with a ready `from = "clip:..."`.
+- **Pose pieces** (in link recipes, run by `motiongen link`): one MotionBricks segment per key from the last 4 output
+  frames, endpoint correction on, so every key is exact; `hold_s` repeats a key; placement `pose` (default) keeps each key
+  where its pose is placed, so placed poses chain in one slot frame. Provenance: key names and frames, per-segment
+  tokens and raw miss, penetration into the floor and each `solids` box.
+
+```toml
+[[pose_piece]]
+id = "bed.lie.enter.left.k4"
+keys = [
+  { pose = "pose:bed.stand.left", name = "Start" },
+  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.sit.legsup.b52", name = "LegsUp", tokens = [8, 12], hold_s = 0.0 },
+  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [8, 12] },   # placement = "pose" | "feet" | "root" | {dx,dz,dyaw}
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]   # piece frame (m): the bed
+variants = [{}, { tokens = [10, 10, 10] }]                           # one entry per segment (int or [lo, hi])
+```
+
 ## link: MotionBricks link pieces (MG8)
 
 `motiongen link <recipes...> --out <dir> [--hub-root <dir>] [--only <glob>] [--hand-mode slerp|model] [--plan] [--force]`
@@ -174,7 +216,7 @@ Hub sources and relative clip paths resolve against `--hub-root` (default `--out
 context's heading (ankles-to-toes vector) and then puts the target's mean ankle XZ (`feet`: planted feet, e.g.
 stand <-> sit) or pelvis XZ (`root`, and loop seams) on the context's; `{dx, dz, dyaw}` is `feet`, then moved dx to the
 character's left / dz forward and turned dyaw. The model has no seed: one input gives one take (`deterministic` in the
-provenance checks a repeat), so variants sweep settings, not seeds. One segment is at most 1.93 s; longer pieces
+provenance checks a repeat; before 2026-12-02 a stream race could break that, Scrib BG-177), so variants sweep settings, not seeds. One segment is at most 1.93 s; longer pieces
 (chained segments) are not built yet.
 
 **Sample poses are refused.** MotionBricks' bundled motions (`<clone>/assets/motions`, BONES samples under the NVIDIA

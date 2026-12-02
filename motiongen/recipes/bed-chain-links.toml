@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MQ20 spike (Scrib motion-quality.md, owner 2026-12-02: the first spike is an ambient chain, not combat): lie down on
+# a bed and get up, from key poses (recipes/poses.toml) through chained MotionBricks segments. Compare with the AN30a
+# Kimodo bed takes. Run (MotionBricks venv):
+#   motiongen link motiongen/recipes/bed-chain-links.toml --out "<scrib>/animation packs/generated/bedchain" \
+#     --hub-root "<scrib>/animation packs/generated"
+# The bed is a solid in the slot frame: penetration is printed per take (body joints inside it or under the floor).
+
+[[pose_piece]]
+id = "bed.lie.enter.left"
+keys = [
+  { pose = "pose:bed.stand.left", name = "Start" },
+  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 14] },
+  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [10, 16] },
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
+variants = [{}, { tokens = [10, 12] }, { tokens = [12, 16] }, { tokens = [8, [14, 16]] }]
+
+[[pose_piece]]
+id = "bed.lie.exit.left"
+keys = [
+  { pose = "pose:bed.lie.b52", name = "Start" },
+  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [10, 16] },
+  { pose = "pose:bed.stand.left", name = "Stand", tokens = [8, 14] },
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
+variants = [{}, { tokens = [12, 10] }, { tokens = [16, 12] }, { tokens = [[14, 16], 8] }]
+
+# Control arm: the same ends with no Sit key (one segment), to see what the middle key buys.
+[[pose_piece]]
+id = "bed.lie.enter.left.direct"
+keys = [
+  { pose = "pose:bed.stand.left", name = "Start" },
+  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [12, 16] },
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
+variants = [{}, { tokens = [16] }]
+
+# 4 keys: a mined long-sit breakdown (legs up on the bed) between the edge and lying, against the foot-through-mattress
+# measured on the 3-key pieces (exit: a foot 13-19 cm inside the bed for 21-28 frames).
+[[pose_piece]]
+id = "bed.lie.enter.left.k4"
+keys = [
+  { pose = "pose:bed.stand.left", name = "Start" },
+  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.sit.legsup.b52", name = "LegsUp", tokens = [8, 12] },
+  { pose = "pose:bed.lie.b52", name = "Lie", tokens = [8, 12] },
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
+variants = [{}, { tokens = [10, 10, 10] }, { tokens = [12, 12, 10] }, { tokens = [8, 12, 8] }]
+
+[[pose_piece]]
+id = "bed.lie.exit.left.k4"
+keys = [
+  { pose = "pose:bed.lie.b52", name = "Start" },
+  { pose = "pose:bed.sit.legsup.b52", name = "LegsUp", tokens = [8, 12] },
+  { pose = "pose:bed.sit.edge.b52", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.stand.left", name = "Stand", tokens = [8, 12] },
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
+variants = [{}, { tokens = [10, 10, 10] }, { tokens = [10, 12, 12] }, { tokens = [8, 12, 8] }]
