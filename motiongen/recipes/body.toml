@@ -72,7 +72,7 @@ group = "arm_l"
 [[capsule]]
 a = "LeftHand"
 b = "LeftHandMiddle1"
-r = 0.025
+r = 0.045  # a hand lying flat: ~3.5 cm of SOMA flesh + ~1 cm the retarget onto the game body loses (ANIM-17 reach test: 2.5 sank the wrist); a per-target body file when a second target body exists
 group = "hand_l"
 
 [[capsule]]
@@ -90,7 +90,7 @@ group = "arm_r"
 [[capsule]]
 a = "RightHand"
 b = "RightHandMiddle1"
-r = 0.025
+r = 0.045  # a hand lying flat: ~3.5 cm of SOMA flesh + ~1 cm the retarget onto the game body loses (ANIM-17 reach test: 2.5 sank the wrist); a per-target body file when a second target body exists
 group = "hand_r"
 
 [[capsule]]
@@ -130,9 +130,9 @@ r = 0.02
 group = "foot_r"
 
 # The joints the fitter may turn (local rotation offsets, as `joints` in poses.toml) and how much each turn costs
-# (per radian): low = free to move. The root (pelvis position) costs `root` per metre. Guess.
+# (per radian): low = free to move. The root (pelvis position) costs `root` per metre (one number, or x, y, z). Guess.
 [fit]
-root = 1.0
+root = [4.0, 1.0, 4.0]  # x, y, z: the pelvis keeps its spot across (1.0 let a lying body drift 3 cm sideways); height follows the contacts
 joints = { Hips = 0.8, Spine1 = 0.4, Spine2 = 0.4, Chest = 0.4, Neck1 = 0.5, LeftArm = 0.25, LeftForeArm = 0.25, RightArm = 0.25, RightForeArm = 0.25, LeftLeg = 0.3, LeftShin = 0.3, RightLeg = 0.3, RightShin = 0.3 }
 # Residual weights: penetration and contact per metre, a broken assert per metre (m asserts) or per degree.
 penetration = 20.0

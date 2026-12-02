@@ -45,7 +45,7 @@ class Body:
     caps: tuple  # ((a index, b index, radius, group, a offset, b offset), ...); offsets in the joint's frame (m)
     groups: frozenset
     joints: tuple  # ((joint index, cost per rad), ...)
-    root_cost: float
+    root_cost: np.ndarray  # per metre on x, y, z (the slot frame)
     w_pen: float
     w_contact: float
     w_assert_m: float
@@ -70,7 +70,7 @@ def load_body(path: Path = DEFAULT_BODY) -> Body:
         if name not in ix:
             raise FitError(f"{path}: fit.joints: unknown joint {name!r}")
     return Body(tuple(caps), frozenset(c[3] for c in caps), tuple((ix[n], float(w)) for n, w in f["joints"].items()),
-                float(f["root"]), float(f["penetration"]), float(f["contact"]), float(f["assert_m"]),
+                _root_cost(f["root"], path), float(f["penetration"]), float(f["contact"]), float(f["assert_m"]),
                 float(f["assert_deg"]), int(f["samples"]))
 
 
@@ -184,6 +184,14 @@ class FitReport:
     unchanged: bool = False  # the fit moved nothing (the pose is still its source frame: a hub stays a hub)
 
 
+def _root_cost(v, path) -> np.ndarray:
+    """`root` = one cost for all three axes, or [x, y, z]."""
+    a = np.array([v] * 3 if isinstance(v, (int, float)) else v, dtype=float)
+    if a.shape != (3,):
+        raise FitError(f"{path}: fit.root: a number or [x, y, z]")
+    return a
+
+
 def apply(local: np.ndarray, root: np.ndarray, x: np.ndarray, body: Body) -> tuple[np.ndarray, np.ndarray]:
     local = local.copy()
     for k, (j, _w) in enumerate(body.joints):
@@ -229,7 +237,7 @@ def fit(local: np.ndarray, root: np.ndarray, solids: dict, contacts: dict, asser
             for k, (a, b) in asserts.items():
                 w = body.w_assert_deg if k.endswith("_deg") else body.w_assert_m
                 res.append([w * (max(a - v[k], 0.0) + max(v[k] - b, 0.0))])
-        res.append(body.root_cost * x[:3])  # prior: stay near the source pose
+        res.append(body.root_cost * x[:3])  # prior: stay near the source pose (spot) on x and z; y free-er
         res.append(np.repeat([w for _j, w in body.joints], 3) * x[3:])
         return np.concatenate([np.atleast_1d(np.asarray(r, dtype=np.float64)) for r in res])
 
