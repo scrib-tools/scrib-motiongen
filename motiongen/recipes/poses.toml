@@ -72,3 +72,67 @@ from = "hub:stand.idle"
 place = { x = -0.55, z = 0.38, yaw = 0 }  # beside the seat's front edge on the sitter's left (-X), facing the way the sitter faces
 assert = { lowest = [-0.01, 0.04], trunk_pitch_deg = [0, 10] }
 notes = "stand.idle placed only: side entry (enter.left; enter.right = mirrored at the cook)"
+
+# --- automatic key poses (MQ22): furniture + spot + contacts + family rules; no hand-typed IK, joint or height numbers --
+# Each mirrors a hand-fitted pose above (same source frame, same spot), to compare. Family rules: standing and chair
+# sitting upright (owner, ANIM-15 Q2), lying flat; the rest is the fit (fit.py) against furniture.toml.
+
+[[pose]]
+id = "chair.stand.front.auto"
+from = "hub:stand.idle"
+furniture = "chair"
+at = "stand_front"
+contacts = { foot_l = "floor", foot_r = "floor" }
+assert = { trunk_pitch_deg = [0, 10] }
+
+[[pose]]
+id = "chair.sit.auto"
+from = "hub:sit.chair"
+params = { surface = 0.48 }
+furniture = "chair"
+at = "sit"
+contacts = { pelvis = "seat", foot_l = "floor", foot_r = "floor" }
+assert = { trunk_pitch_deg = [0, 10] }
+
+[[pose]]
+id = "chair.stand.left.auto"
+from = "hub:stand.idle"
+furniture = "chair"
+at = "stand_left"
+contacts = { foot_l = "floor", foot_r = "floor" }
+assert = { trunk_pitch_deg = [0, 10] }
+
+[[pose]]
+id = "bed.stand.left.auto"
+from = "hub:stand.idle"
+furniture = "bed"
+at = "stand_left"
+contacts = { foot_l = "floor", foot_r = "floor" }
+assert = { trunk_pitch_deg = [0, 10] }
+
+[[pose]]
+id = "bed.sit.edge.auto"
+from = "hub:sit.chair"
+params = { surface = 0.52 }
+furniture = "bed"
+at = "sit_edge_left"
+contacts = { pelvis = "mattress", foot_l = "floor", foot_r = "floor" }
+assert = { trunk_pitch_deg = [0, 15] }
+
+[[pose]]
+id = "bed.sit.legsup.auto"
+from = "clip:sit1/_kimodo/seat.chair.fidget/loop/seat.chair.fidget.loop.seat48.03.bvh#0"
+params = { surface = 0.52 }
+furniture = "bed"
+at = "sit_long"
+contacts = { pelvis = "mattress", foot_l = "mattress", foot_r = "mattress" }
+assert = { trunk_pitch_deg = [0, 35] }
+
+[[pose]]
+id = "bed.lie.auto"
+from = "hub:lie.bed"
+params = { surface = 0.52 }
+furniture = "bed"
+at = "lie"
+contacts = { back = "mattress", pelvis = "mattress", hand_l = "mattress", hand_r = "mattress" }
+assert = { trunk_pitch_deg = [80, 100] }

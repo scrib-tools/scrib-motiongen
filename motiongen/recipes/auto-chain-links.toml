@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MQ22: the chair and bed chains again, from automatic key poses (recipes/poses.toml "*.auto": furniture + spot +
+# contacts + family rules, fitted by fit.py; no hand-typed IK or joint numbers). Same keys, tokens and variants as
+# chair-chain-links.toml and bed-chain-links.toml (the hand-fitted chains the owner passed, ANIM-15), so the owner can
+# compare them side by side in Scrib's level-life.
+
+[[pose_piece]]
+id = "seat.chair.enter.front.b48.auto"
+keys = [
+  { pose = "pose:chair.stand.front.auto", name = "Start" },
+  { pose = "pose:chair.sit.auto", name = "Sit", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+furniture = "chair"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.chair.exit.front.b48.auto"
+keys = [
+  { pose = "pose:chair.sit.auto", name = "Start" },
+  { pose = "pose:chair.stand.front.auto", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+furniture = "chair"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.chair.loop.b48.auto"
+keys = [
+  { pose = "pose:chair.sit.auto", name = "Start" },
+  { pose = "pose:chair.sit.auto", name = "Mid", tokens = 12 },
+  { pose = "pose:chair.sit.auto", name = "End", tokens = 14 },
+]
+params = { surface = 0.48 }
+furniture = "chair"
+
+[[pose_piece]]
+id = "bed.lie.enter.left.k4.auto"
+keys = [
+  { pose = "pose:bed.stand.left.auto", name = "Start" },
+  { pose = "pose:bed.sit.edge.auto", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.sit.legsup.auto", name = "LegsUp", tokens = [8, 12] },
+  { pose = "pose:bed.lie.auto", name = "Lie", tokens = [8, 12] },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+variants = [{}, { tokens = [10, 10, 10] }, { tokens = [12, 12, 10] }, { tokens = [8, 12, 8] }]
+
+[[pose_piece]]
+id = "bed.lie.exit.left.k4.auto"
+keys = [
+  { pose = "pose:bed.lie.auto", name = "Start" },
+  { pose = "pose:bed.sit.legsup.auto", name = "LegsUp", tokens = [8, 12] },
+  { pose = "pose:bed.sit.edge.auto", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.stand.left.auto", name = "Stand", tokens = [8, 12] },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+variants = [{}, { tokens = [10, 10, 10] }, { tokens = [10, 12, 12] }, { tokens = [8, 12, 8] }]
+
+[[pose_piece]]
+id = "seat.chair.enter.left.b48.auto"
+keys = [
+  { pose = "pose:chair.stand.left.auto", name = "Start" },
+  { pose = "pose:chair.stand.front.auto", name = "Front", tokens = [8, 12] },
+  { pose = "pose:chair.sit.auto", name = "Sit", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+furniture = "chair"
+variants = [{}, { tokens = [8, 10] }, { tokens = [10, 12] }, { tokens = [12, 14] }]
+
+[[pose_piece]]
+id = "seat.chair.exit.left.b48.auto"
+keys = [
+  { pose = "pose:chair.sit.auto", name = "Start" },
+  { pose = "pose:chair.stand.front.auto", name = "Front", tokens = [10, 14] },
+  { pose = "pose:chair.stand.left.auto", name = "Stand", tokens = [8, 12] },
+]
+params = { surface = 0.48 }
+furniture = "chair"
+variants = [{}, { tokens = [10, 8] }, { tokens = [12, 10] }, { tokens = [14, 12] }]

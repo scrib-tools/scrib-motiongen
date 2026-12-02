@@ -175,6 +175,16 @@ solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]   # piece frame
 variants = [{}, { tokens = [10, 10, 10] }]                           # one entry per segment (int or [lo, hi])
 ```
 
+### Automatic key poses (MQ22)
+
+A pose may say what it rests on instead of carrying IK and joint numbers: `furniture = "<id>"` (`recipes/furniture.toml`:
+named boxes with parameters and `spots`), `at = "<spot>"` (where its user stands, sits or lies) and `contacts = { <body
+group> = "<solid>" | "floor" }` (groups in `recipes/body.toml`). `motiongen/fit.py` then fits the source frame: every
+capsule of flesh out of every box and the floor, each contact group on its surface, the pose's `assert` ranges as soft
+targets, as close to the source as that allows (PROX-style terms, Levenberg-Marquardt). `motiongen poses` prints the fit
+(penetration before -> after, contact gaps, how far it moved). A pose piece may name `furniture` instead of `solids`.
+Example: `recipes/auto-chain-links.toml` (the chair and bed chains, poses `*.auto` in `poses.toml`).
+
 ## link: MotionBricks link pieces (MG8)
 
 `motiongen link <recipes...> --out <dir> [--hub-root <dir>] [--only <glob>] [--hand-mode slerp|model] [--plan] [--force]`

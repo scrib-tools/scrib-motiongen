@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Furniture as data (MQ22): named boxes in the slot frame (m; +Z = the way the user faces when seated, see each
+# entry), with parameters for the sizes that vary per piece of furniture (bands). A pose names its furniture and which
+# body groups rest on which box (`contacts`); `motiongen/fit.py` keeps the body out of every box and on its contacts.
+# The floor (y = 0) is always there, named "floor". Same frames as levels/life-lab.ron in Scrib. `spots` are where a
+# user stands, sits or lies (pelvis x, z and heading yaw: deg, 0 = +Z, + toward +X), like a game's interaction markers;
+# the values come from the owner-approved chair and bed chains (ANIM-15 pass, BG-182: stand 0.45 m in front of the chair).
+
+[[furniture]]
+id = "chair"  # seat centre on the floor at the origin, sitter faces +Z, backrest behind (life-lab chair-seat + chair-back)
+params = { surface = 0.48 }
+solids = [
+  { name = "seat", min = [-0.25, 0.0, -0.25], max = [0.25, "surface", 0.25] },
+  { name = "back", min = [-0.25, "surface", -0.25], max = [0.25, "surface+0.50", -0.17] },
+]
+spots = { sit = { x = 0.0, z = -0.03, yaw = 0 }, stand_front = { x = 0.0, z = 0.45, yaw = 0 }, stand_left = { x = -0.55, z = 0.38, yaw = 0 } }
+
+[[furniture]]
+id = "stool"  # seat centre at the origin, no backrest
+params = { surface = 0.64 }
+solids = [{ name = "seat", min = [-0.18, 0.0, -0.18], max = [0.18, "surface", 0.18] }]
+
+[[furniture]]
+id = "bench"  # 1.4 m long along X, sitter faces +Z
+params = { surface = 0.48 }
+solids = [{ name = "seat", min = [-0.7, 0.0, -0.18], max = [0.7, "surface", 0.18] }]
+
+[[furniture]]
+id = "bed"  # 0.9 x 2.0 m, top at `surface`, head end toward +Z, entered from the left (-X) side
+params = { surface = 0.52 }
+solids = [{ name = "mattress", min = [-0.45, 0.0, -1.0], max = [0.45, "surface", 1.0] }]
+spots = { stand_left = { x = -0.75, z = 0.0, yaw = -90 }, sit_edge_left = { x = -0.30, z = 0.0, yaw = -90 }, sit_long = { x = -0.22, z = 0.05, yaw = 180 }, lie = { x = 0.0, z = 0.0, yaw = 180 } }

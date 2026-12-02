@@ -13,6 +13,14 @@ frame or another pose), then **pushed**, in this order:
 
 Then `assert` ranges are measured on the result and printed (a failed assert is a flag, not a verdict).
 
+**Automatic fit (MQ22, `fit.py`):** a pose that names `furniture = "<id>"` (`recipes/furniture.toml`) and `contacts =
+{ <body group> = "<solid>" | "floor" }` (groups in `recipes/body.toml`) is fitted after the steps above: its pelvis
+starts over the first contact's solid (unless `place` gives x / z) resting on it (unless `place` gives y), then an
+optimiser keeps every capsule of flesh out of every solid and the floor, puts each contact group on its surface, and
+treats the `assert` ranges as soft targets, while staying close to the source frame. Such a pose needs no `joints` or
+`ik` numbers. `at = "<spot>"` places it at one of the furniture's named spots (x, z, yaw: where its user stands, sits
+or lies; furniture data, like a game's interaction markers); `place` keys still override.
+
 **Character frame** (IK targets and asserts): origin = the pelvis XZ on the floor (y = 0), +Z = the heading, +X = the
 character's left. Heading = the pelvis's forward made horizontal: forward = (left hip - right hip) x up, so it is
 defined for standing, seated and lying bodies (supine, it points toward the feet); a body on its side (hips stacked)
@@ -34,12 +42,13 @@ from pathlib import Path
 import numpy as np
 
 from . import soma
+from . import fit as fitmod
 from .hubs import HubError, default_hubs
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_POSES = HERE / "recipes" / "poses.toml"
 
-POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes"}
+POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes", "furniture", "contacts", "at"}
 # A parameter expression (MQ10a params): "<name>", "<name>+<m>" or "<name>-<m>", e.g. place.y = "surface+0.05".
 PARAM_EXPR_RE = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$")
 PLACE_KEYS = {"x", "z", "yaw", "y"}
@@ -86,10 +95,13 @@ class PoseDef:
     asserts: dict = field(default_factory=dict, hash=False)  # name -> (lo, hi)
     file: str = ""
     params: dict = field(default_factory=dict, hash=False)  # name -> default (m); numbers above may be expressions
+    furniture: str = ""  # MQ22: fit to this furniture (recipes/furniture.toml)
+    contacts: dict = field(default_factory=dict, hash=False)  # body group -> solid name | "floor"
+    at: str = ""  # MQ22: the furniture spot the pose starts at
 
     def pushed(self) -> bool:
-        """True when the pose changes the body (joints or IK), not only its placement."""
-        return bool(self.joints or self.ik)
+        """True when the pose changes the body (joints, IK or a fit), not only its placement."""
+        return bool(self.joints or self.ik or self.furniture)
 
 
 def _num(v) -> bool:
@@ -194,8 +206,19 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
             if not (isinstance(v, list) and len(v) == 2 and all(_numx(x, params) for x in v)
                     and resolve(v[0], params) <= resolve(v[1], params)):
                 raise PoseError(f"{where}: assert.{k} = {v!r}: expected [lo, hi] (numbers or param expressions)")
+        furniture = t.get("furniture", "")
+        contacts = t.get("contacts", {})
+        if not isinstance(furniture, str) or not isinstance(contacts, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in contacts.items()):
+            raise PoseError(f"{where}: furniture = \"<id>\" and contacts = {{ <body group> = \"<solid>\" | \"floor\" }}")
+        at = t.get("at", "")
+        if not isinstance(at, str) or (at and not furniture):
+            raise PoseError(f"{where}: at = \"<spot>\" names a spot of the pose's furniture")
+        if contacts and not furniture:
+            raise PoseError(f"{where}: contacts need a furniture (use furniture = \"none\" for the floor alone)")
         out[pid] = PoseDef(pid, s, dict(place), tuple(jl), {e: dict(v) for e, v in ik.items()},
-                           {k: (v[0], v[1]) for k, v in asserts.items()}, src, {k: float(v) for k, v in params.items()})
+                           {k: (v[0], v[1]) for k, v in asserts.items()}, src, {k: float(v) for k, v in params.items()},
+                           furniture, dict(contacts), at)
     for p in out.values():  # pose -> pose references exist and never loop
         seen, cur = [p.id], p
         while cur.src.startswith("pose:"):
@@ -359,22 +382,24 @@ def two_bone_ik(local: np.ndarray, root: np.ndarray, chain: tuple[str, str, str]
 # ---------------------------------------------------------------- measures and asserts
 
 
-def measure(local: np.ndarray, root: np.ndarray) -> dict:
-    """Every assert value of one pose (character frame, m and deg) + the lowest joint's name."""
+def measure(local: np.ndarray, root: np.ndarray, exact: bool = False) -> dict:
+    """Every assert value of one pose (character frame, m and deg) + the lowest joint's name. Rounded for tables;
+    `exact` keeps full precision (the fitter differentiates them)."""
+    rnd = (lambda v, _n: v) if exact else round
     p = positions(local, root)
     h = heading(local, root, p)
     pxz = (root[0], root[2])
-    out: dict = {"heading_deg": round(math.degrees(h), 2)}
+    out: dict = {"heading_deg": rnd(math.degrees(h), 2)}
     for name, joint in POINTS.items():
         x, y, z = to_char(p[_ix(joint)], pxz, h)
         side = x if not name.endswith("_r") else -x
-        out[f"{name}_height"], out[f"{name}_forward"], out[f"{name}_side"] = (round(float(y), 4), round(float(z), 4),
-                                                                              round(float(side), 4))
+        out[f"{name}_height"], out[f"{name}_forward"], out[f"{name}_side"] = (rnd(float(y), 4), rnd(float(z), 4),
+                                                                              rnd(float(side), 4))
     body = [_ix(n) for n in BODY]
     k = int(np.argmin(p[body, 1]))
-    out["lowest"], out["lowest_joint"] = round(float(p[body[k], 1]), 4), BODY[k]
+    out["lowest"], out["lowest_joint"] = rnd(float(p[body[k], 1]), 4), BODY[k]
     trunk = p[_ix("Neck1")] - p[_ix("Hips")]
-    out["trunk_pitch_deg"] = round(math.degrees(math.acos(float(np.clip(trunk[1] / np.linalg.norm(trunk), -1, 1)))), 2)
+    out["trunk_pitch_deg"] = rnd(math.degrees(math.acos(float(np.clip(trunk[1] / np.linalg.norm(trunk), -1, 1)))), 2)
     return out
 
 
@@ -396,6 +421,7 @@ class BuiltPose:
     ik: dict  # effector -> {reach, miss_cm}
     values: dict  # measure()
     asserts: dict  # check_asserts()
+    fit: object = None  # fit.FitReport when the pose was fitted (MQ22)
 
 
 class PoseBook:
@@ -446,6 +472,18 @@ class PoseBook:
             raise PoseError(f"{src}: frame {k} outside the take ({len(local)} frames)")
         return local[k].copy(), root[k].astype(np.float64).copy(), {"path": str(path), "frame": k}, hid
 
+    def _solids(self, fid: str, prm: dict, key: str) -> dict:
+        """The furniture's boxes with the pose's parameters ('none' = the floor alone)."""
+        if fid == "none":
+            return {}
+        fur = fitmod.default_furniture()
+        if fid not in fur:
+            raise PoseError(f"pose '{key}': no furniture '{fid}' (have {sorted(fur)})")
+        try:
+            return fitmod.resolve_solids(fur[fid], prm, resolve)
+        except (fitmod.FitError, PoseError) as e:
+            raise PoseError(f"pose '{key}': {e}") from e
+
     def source_path(self, pid: str) -> Path:
         """The take file at the bottom of a pose's chain (for the sample-data refusal), without building it."""
         d = self.poses[split_ref(pid)[0]]
@@ -478,6 +516,22 @@ class PoseBook:
             asserts = {k: (resolve(a, prm), resolve(b, prm)) for k, (a, b) in d.asserts.items()}
         except PoseError as e:
             raise PoseError(f"pose '{key}': {e}") from e
+        solids = {}
+        if d.furniture:
+            solids = self._solids(d.furniture, prm, key)
+            first = next(iter(d.contacts.values()), None)
+            if d.at:
+                fur = fitmod.default_furniture().get(d.furniture)
+                if fur is None or d.at not in fur.spots:
+                    raise PoseError(f"pose '{key}': furniture '{d.furniture}' has no spot '{d.at}' "
+                                    f"(spots: {sorted(fur.spots) if fur else []})")
+                fprm = {**fur.params, **{k: v for k, v in prm.items() if k in fur.params}}
+                for k, v in fur.spots[d.at].items():
+                    pl.setdefault(k, resolve(v, fprm))
+            elif first in solids:  # start with the pelvis over the first contact's solid
+                lo, hi = solids[first]
+                pl.setdefault("x", float(lo[0] + hi[0]) / 2)
+                pl.setdefault("z", float(lo[2] + hi[2]) / 2)
         local, root = place(local, root, pl)
         local = apply_joints(local, d.joints)
         ik = {}
@@ -488,8 +542,18 @@ class PoseBook:
                 target = to_world((side, t["height"], t["forward"]), (root[0], root[2]), h)
                 hint = soma.rot_y(h) @ np.array(STRAIGHT_HINT[eff.split("_")[0]])
                 local, ik[eff] = two_bone_ik(local, root, IK_CHAINS[eff], target, hint)
+        report = None
+        if d.furniture:
+            try:
+                if "y" not in pl:
+                    root = fitmod.settle(local, root, solids, d.contacts)
+                local, root, report = fitmod.fit(local, root, solids, d.contacts, asserts, measure)
+            except fitmod.FitError as e:
+                raise PoseError(f"pose '{key}': {e}") from e
         values = measure(local, root)
-        b = BuiltPose(key, local, root, source, None if d.pushed() else hub, ik, values, check_asserts(values, asserts))
+        kept = not (d.joints or d.ik) and (report is None or report.unchanged)  # placed and a no-op fit: still the hub
+        b = BuiltPose(key, local, root, source, hub if kept else None, ik, values, check_asserts(values, asserts),
+                      report)
         self._built[key] = b
         return b
 
@@ -500,16 +564,26 @@ class PoseBook:
 STILL_FRAMES = 30  # a still BVH holds the pose 1 s at 30 Hz, so clip-preview can show it (format, not a tunable)
 
 
+def fit_cell(r) -> str:
+    """One table cell for a fit report: penetration before -> after, contact gaps, how far it moved."""
+    if r is None:
+        return "-"
+    gaps = " ".join(f"{g} {c:+.1f}" for g, c in r.contacts_cm.items())
+    turns = ", ".join(f"{j} {t:.0f}" for j, t in sorted(r.turns_deg.items(), key=lambda kv: -kv[1])[:4])
+    return (f"pen {r.pen0_cm:.1f}->{r.pen_cm:.1f} cm ({r.pen_where}); contact cm {gaps}; root {r.root_cm:.0f} cm; "
+            f"turns deg {turns or '-'}; {r.iters} it")
+
+
 def table(built: list[BuiltPose]) -> list[str]:
-    rows = ["| pose | hub | pelvis h | heading | lowest (joint) | trunk pitch | ik reach / miss cm | asserts |",
-            "|---|---|---|---|---|---|---|---|"]
+    rows = ["| pose | hub | pelvis h | heading | lowest (joint) | trunk pitch | ik reach / miss cm | fit | asserts |",
+            "|---|---|---|---|---|---|---|---|---|"]
     for b in built:
         v = b.values
         ik = ", ".join(f"{e} {r['reach']:.2f}/{r['miss_cm']:.1f}" for e, r in b.ik.items()) or "-"
         bad = [f"{k} {a['value']:.3f} not in [{a['lo']:g}, {a['hi']:g}]" for k, a in b.asserts.items() if not a["ok"]]
         ok = f"{len(b.asserts) - len(bad)}/{len(b.asserts)} ok" + ("; FLAG " + "; ".join(bad) if bad else "")
         rows.append(f"| {b.id} | {b.hub or '-'} | {v['pelvis_height']:.3f} | {v['heading_deg']:.0f} | "
-                    f"{v['lowest']:.3f} ({v['lowest_joint']}) | {v['trunk_pitch_deg']:.0f} | {ik} | {ok} |")
+                    f"{v['lowest']:.3f} ({v['lowest_joint']}) | {v['trunk_pitch_deg']:.0f} | {ik} | {fit_cell(b.fit)} | {ok} |")
     return rows
 
 

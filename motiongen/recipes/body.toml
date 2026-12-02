@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Body capsules for automatic key poses (MQ22, motiongen/fit.py): the flesh around the SOMA-77 joint centres, as
+# segments between two joints with a radius (m), an end optionally offset in its joint's frame (`a_off`, `b_off`;
+# no `b` = a sphere). `group` names what a pose's `contacts` may rest on a surface
+# (pelvis on a seat, back on a mattress, a foot on the floor). Radii: Guess, adult proportions, except where measured
+# on SOMA itself: seated, Kimodo's own takes (seat48 band: Hips 0.529 m on a 0.48 m seat, hubs.toml) and the
+# owner-approved chair pose (ANIM-15 pass) hold the hip and knee joints at seat level, and the game's bake sets a
+# seated pelvis at seat + 0.05 m (`pelvis_fit`), so the hip line and the thighs carry ~0.01 m under their joints;
+# lying, the approved bed pose holds Hips, Spine1 and Chest 0.09-0.10 m over the mattress (sacrum point, back 0.09);
+# standing, Kimodo's stand.idle hub holds the toe joints 0.02 m over the floor (feet 0.02).
+
+[[capsule]]
+a = "LeftLeg"
+b = "RightLeg"
+r = 0.01
+group = "pelvis"  # the hip line (seated contact; lying, the back capsules carry the body)
+
+[[capsule]]
+a = "Hips"
+a_off = [0.0, 0.0, -0.055]  # the sacrum, behind the pelvis joint (the joint's frame: +Z forward, +Y up at T-pose)
+r = 0.045
+group = "pelvis"  # lying, the pelvis rests on it: Hips 0.10 m over the surface; seated it stays clear of the seat
+
+[[capsule]]
+a = "Spine1"
+b = "Spine2"
+r = 0.09
+group = "back"
+
+[[capsule]]
+a = "Spine2"
+b = "Chest"
+r = 0.09
+group = "back"
+
+[[capsule]]
+a = "Chest"
+b = "Neck1"
+r = 0.09
+group = "back"
+
+[[capsule]]
+a = "LeftArm"
+b = "RightArm"
+r = 0.06
+group = "shoulders"
+
+[[capsule]]
+a = "Neck1"
+b = "Head"
+r = 0.05
+group = "neck"
+
+[[capsule]]
+a = "Head"
+b = "HeadEnd"
+r = 0.09
+group = "head"
+
+[[capsule]]
+a = "LeftArm"
+b = "LeftForeArm"
+r = 0.045
+group = "arm_l"
+
+[[capsule]]
+a = "LeftForeArm"
+b = "LeftHand"
+r = 0.035
+group = "arm_l"
+
+[[capsule]]
+a = "LeftHand"
+b = "LeftHandMiddle1"
+r = 0.025
+group = "hand_l"
+
+[[capsule]]
+a = "RightArm"
+b = "RightForeArm"
+r = 0.045
+group = "arm_r"
+
+[[capsule]]
+a = "RightForeArm"
+b = "RightHand"
+r = 0.035
+group = "arm_r"
+
+[[capsule]]
+a = "RightHand"
+b = "RightHandMiddle1"
+r = 0.025
+group = "hand_r"
+
+[[capsule]]
+a = "LeftLeg"
+b = "LeftShin"
+r = 0.01
+group = "thigh_l"
+
+[[capsule]]
+a = "LeftShin"
+b = "LeftFoot"
+r = 0.05
+group = "shin_l"
+
+[[capsule]]
+a = "LeftFoot"
+b = "LeftToeBase"
+r = 0.02
+group = "foot_l"
+
+[[capsule]]
+a = "RightLeg"
+b = "RightShin"
+r = 0.01
+group = "thigh_r"
+
+[[capsule]]
+a = "RightShin"
+b = "RightFoot"
+r = 0.05
+group = "shin_r"
+
+[[capsule]]
+a = "RightFoot"
+b = "RightToeBase"
+r = 0.02
+group = "foot_r"
+
+# The joints the fitter may turn (local rotation offsets, as `joints` in poses.toml) and how much each turn costs
+# (per radian): low = free to move. The root (pelvis position) costs `root` per metre. Guess.
+[fit]
+root = 1.0
+joints = { Hips = 0.8, Spine1 = 0.4, Spine2 = 0.4, Chest = 0.4, Neck1 = 0.5, LeftArm = 0.25, LeftForeArm = 0.25, RightArm = 0.25, RightForeArm = 0.25, LeftLeg = 0.3, LeftShin = 0.3, RightLeg = 0.3, RightShin = 0.3 }
+# Residual weights: penetration and contact per metre, a broken assert per metre (m asserts) or per degree.
+penetration = 20.0
+contact = 10.0
+assert_m = 5.0
+assert_deg = 0.2
+samples = 5  # points along each capsule (ends included)

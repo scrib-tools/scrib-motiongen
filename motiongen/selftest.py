@@ -890,6 +890,70 @@ joints = [["Chest", [0, 30, 0]]]
             check(needle in str(e), f"poses reject {label}: {str(e)[:90]}")
 
 
+def fit_checks(check, d: Path) -> None:
+    """MQ22 automatic key poses (fit.py) on the synthetic T-pose take (written by pose_checks): signed distance, an
+    untouched pose stays put, contacts land, penetration is pushed out, an assert pulls softly, parse/build errors."""
+    import numpy as np
+
+    from . import fit as fitmod
+    from . import soma
+    from .poses import PoseBook, PoseError, measure, parse_poses_text
+
+    sd = fitmod.sd_box(np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]]), np.array([-1.0, -0.5, -1.0]), np.array([1.0, 0.5, 1.0]))
+    check(abs(sd[0] + 0.5) < 1e-12 and abs(sd[1] - 1.0) < 1e-12, f"sd_box: centre {sd[0]:.3f} (-0.5, inside), outside {sd[1]:.3f} (1.0)")
+    local, root, _r, _f = soma.read_soma_bvh(d / "tpose.bvh")
+    lo, ro = local[0].copy(), np.array([0.0, 1.05, 0.0])  # clear of the floor
+    l1, r1, rep = fitmod.fit(lo, ro, {}, {}, {}, measure)
+    check(rep.pen0_cm == 0.0 and rep.root_cm < 0.1 and not rep.turns_deg,
+          f"fit: a pose touching nothing stays put (root {rep.root_cm} cm, turns {rep.turns_deg})")
+    _l, _r, rep = fitmod.fit(lo, np.array([0.0, 1.30, 0.0]), {}, {"foot_l": "floor", "foot_r": "floor"}, {}, measure)
+    check(all(abs(g) < 1.0 for g in rep.contacts_cm.values()) and rep.pen_cm < 0.5,
+          f"fit: raised 0.25 m with feet contacts on the floor, the feet land (gaps cm {rep.contacts_cm}, pen {rep.pen_cm})")
+    wall = {"wall": (np.array([-0.5, 1.0, 0.05]), np.array([0.5, 1.7, 0.4]))}  # 5 cm in front of the spine joints
+    _l, _r, rep = fitmod.fit(lo, ro, wall, {}, {}, measure)
+    check(rep.pen0_cm > 3.0 and rep.pen_cm < 0.5,
+          f"fit: a wall through the chest is pushed out ({rep.pen0_cm} -> {rep.pen_cm} cm, {rep.pen_where})")
+    _l, _r, rep = fitmod.fit(lo, ro, {}, {}, {"trunk_pitch_deg": (20.0, 30.0)}, measure)
+    v = measure(_l, _r)
+    check(18.0 <= v["trunk_pitch_deg"] <= 30.0, f"fit: assert trunk_pitch [20, 30] pulls an upright trunk to {v['trunk_pitch_deg']:.1f} deg")
+    src = (d / "tpose.bvh").as_posix()
+    try:
+        parse_poses_text(f'[[pose]]\nid = "c"\nfrom = "clip:{src}#0"\ncontacts = {{ pelvis = "seat" }}\n', "<t>")
+        check(False, "contacts without a furniture refused")
+    except PoseError:
+        check(True, "contacts without a furniture refused")
+    defs = parse_poses_text(f"""
+[[pose]]
+id = "nofur"
+from = "clip:{src}#0"
+furniture = "no_such_thing"
+[[pose]]
+id = "badgroup"
+from = "clip:{src}#0"
+furniture = "chair"
+contacts = {{ tail = "seat" }}
+[[pose]]
+id = "onstool"
+from = "clip:{src}#0"
+params = {{ surface = 0.64 }}
+furniture = "stool"
+place = {{ yaw = 0 }}
+contacts = {{ foot_l = "seat", foot_r = "seat" }}
+""", "<t>")
+    book = PoseBook(d, defs, {})
+    for pid, want in (("nofur", "no furniture"), ("badgroup", "no body group")):
+        try:
+            book.build(pid)
+            check(False, f"build '{pid}' refused ({want})")
+        except PoseError as e:
+            check(want in str(e), f"build '{pid}' refused: {e}")
+    b = book.build("onstool")
+    on = abs(b.root[0]) < 0.05 and abs(b.root[2]) < 0.05
+    check(b.fit is not None and on and b.fit.pen_cm < 0.5 and b.hub is None
+          and all(abs(g) < 1.0 for g in b.fit.contacts_cm.values()),
+          f"a T-pose fitted to stand on the stool: placed over the seat, feet on it (gaps cm {b.fit.contacts_cm}), pen {b.fit.pen_cm} cm")
+
+
 def param_checks(check) -> None:
     """Pose parameters: an override moves the pose by exactly the change; unknown names and bad expressions refused."""
     from .poses import PoseBook, PoseError, default_poses, parse_poses_text, resolve, split_ref
@@ -1062,7 +1126,7 @@ def main() -> int:
     seat_families = {"seat_floor", "seat_chair", "seat_bench", "seat_stool", "seat_chair_old"}  # AN26a sit-batch1
     check(bands.placeholder and set(bands.points) == {"seat", "table", "counter", "bed", "ground"} | seat_families,
           "default_bands.json: 5 placeholder kinds + 5 seat family kinds")
-    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if p.name not in ("hubs.toml", "poses.toml", "postures.toml") and not p.name.startswith("links-") and not p.name.endswith("-links.toml"))
+    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if p.name not in ("hubs.toml", "poses.toml", "postures.toml", "body.toml", "furniture.toml") and not p.name.startswith("links-") and not p.name.endswith("-links.toml"))
     acts = load_recipes(recipes)
     jobs = plan(acts, bands)
     check(len(acts) >= 3, f"{len(recipes)} recipe files, {len(acts)} activities parse")
@@ -1128,6 +1192,7 @@ def main() -> int:
     link_checks(check)
     with tempfile.TemporaryDirectory() as d:
         pose_checks(check, Path(d))
+        fit_checks(check, Path(d))
         piece_checks(check, Path(d))
         triage_checks(check, Path(d))
     param_checks(check)

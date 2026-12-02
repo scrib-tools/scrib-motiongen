@@ -36,7 +36,7 @@ SEAM_KEYS = {"id", "clip", "tokens", "seconds", "target_poses", "variants", "not
 HUB_LOOP_KEYS = {"id", "hub", "clip", "tokens", "seconds", "target_poses", "variants", "notes"}
 HUB_LOOP_TOKENS = (6, 10)  # hub loops: two short links (hub -> clip start, clip end -> hub), the model picks
 VARIANT_KEYS = {"tokens", "seconds", "placement", "target_poses"}
-PIECE_KEYS = {"id", "keys", "params", "variants", "solids", "target_poses", "notes"}
+PIECE_KEYS = {"id", "keys", "params", "variants", "solids", "furniture", "target_poses", "notes"}
 PIECE_KEY_KEYS = {"pose", "name", "tokens", "seconds", "hold_s", "placement"}
 PIECE_VARIANT_KEYS = {"tokens", "seconds"}
 PIECE_PLACEMENTS = ("pose", "feet", "root")  # pose = the key where its source puts it (a placed pose: the slot frame)
@@ -334,6 +334,17 @@ def _parse_piece(src: str, t: dict, hubs, poses) -> PieceRecipe:
             raise _err(src, f"{where}.solids[{j}]", "{ min = [x, y, z], max = [x, y, z] } (m, piece frame, min < max; "
                                                     "numbers or expressions over the piece's params, e.g. \"surface+0.5\")")
         solids.append(lo_hi)
+    fid = t.get("furniture")
+    if fid is not None:  # MQ22: the furniture's boxes (recipes/furniture.toml) join the piece's solids
+        from . import fit as fitmod
+        fur = fitmod.default_furniture()
+        if not isinstance(fid, str) or fid not in fur:
+            raise _err(src, f"{where}.furniture", f"a furniture id of recipes/furniture.toml ({sorted(fur)})")
+        try:
+            boxes = fitmod.resolve_solids(fur[fid], params, resolve)
+        except (fitmod.FitError, PoseError) as e:
+            raise _err(src, f"{where}.furniture", str(e)) from e
+        solids += [(tuple(float(c) for c in lo), tuple(float(c) for c in hi)) for lo, hi in boxes.values()]
     tp = _target_poses(src, f"{where}.target_poses", t.get("target_poses", POSES_PER_TOKEN))
     return PieceRecipe(lid, keys, variants, solids, tp, src)
 
