@@ -39,6 +39,15 @@ def rot_xyz_deg(r) -> np.ndarray:
     return rx @ ry @ rz
 
 
+def _axis_angle(axis, angle: float) -> np.ndarray:
+    """Rotation matrix of `angle` (rad) about the unit `axis` (right-handed)."""
+    x, y, z = (float(v) for v in axis)
+    c, s, t = math.cos(angle), math.sin(angle), 1.0 - math.cos(angle)
+    return np.array([[t * x * x + c, t * x * y - s * z, t * x * z + s * y],
+                     [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
+                     [t * x * z - s * y, t * y * z + s * x, t * z * z + c]])
+
+
 def quat_to_mat(q) -> np.ndarray:
     x, y, z, w = (float(v) for v in q)
     return np.array([
@@ -163,24 +172,57 @@ class ObjectUse:
             raise ObjectUseError(f"{self.path}: use {use_id!r} has no grip {hand!r} (has {sorted(grips)})")
         return grips[hand]
 
-    def palm(self, use_id: str, hand: str, lo, hi) -> Frame:
-        """The palm frame in the class frame on the box `lo`..`hi` (Scrib `UseGrip::palm_in_object`)."""
+    def palm(self, use_id: str, hand: str, lo, hi, holder=None) -> Frame:
+        """The palm frame in the class frame on the box `lo`..`hi` (Scrib `UseGrip::palm_in_object`). With `holder`
+        (the holder's position in the class frame) a grip with a `twist` swings about its pivot to face the holder,
+        as the game does (Scrib `use_run::faced_grip`)."""
         _, cls = self.class_of(use_id)
         g = self.grip(use_id, hand)
         at = self.keypoint(cls, g["at"], lo, hi)
         pf = _frame(g.get("palm", {}))
-        return Frame(at + pf.t, pf.r)
+        palm = Frame(at + pf.t, pf.r)
+        twist = math.radians(float(g.get("twist", 0.0)))
+        if holder is None or twist <= 0.0:
+            return palm
+        pivot = self.keypoint(cls, g["pivot"], lo, hi) if g.get("pivot") else at
+        up = self.up(cls)
 
-    def wrist(self, use_id: str, hand: str, lo, hi, family: str = "humanoid", side: str | None = None) -> Frame:
+        def flat(v):
+            v = np.asarray(v, float) - up * float(np.dot(v, up))
+            n = float(np.linalg.norm(v))
+            return v / n if n > 1e-9 else None
+
+        a, b = flat(palm.t - pivot), flat(np.asarray(holder, float))
+        if a is None or b is None:
+            return palm
+        ang = max(-twist, min(twist, math.atan2(float(np.dot(np.cross(a, b), up)), float(np.dot(a, b)))))
+        turn = _axis_angle(up, ang)
+        return Frame(pivot + turn @ (palm.t - pivot), turn @ palm.r)
+
+    def wrist(self, use_id: str, hand: str, lo, hi, family: str = "humanoid", side: str | None = None,
+              holder=None) -> Frame:
         """The hand bone's frame (the wrist, where Kimodo's hand target goes) in the class frame: palm * (bone ->
-        palm)^-1, with the skeleton family's hand frame of `side` (`left` / `right`; default: the grip's hand)."""
+        palm)^-1, with the skeleton family's hand frame of `side` (`left` / `right`; default: the grip's hand).
+        `holder`: see `palm`."""
         hf = self.frames.get(family)
         if hf is None:
             raise ObjectUseError(f"{self.path}: no hand frame for skeleton family {family!r}")
         side = side or hand
         if side not in ("left", "right"):
             raise ObjectUseError(f"use {use_id!r} grip {hand!r}: name the side (left / right) of a one-hand grip")
-        return self.palm(use_id, hand, lo, hi) * _frame(hf.get(side, {})).inverse()
+        return self.palm(use_id, hand, lo, hi, holder) * _frame(hf.get(side, {})).inverse()
+
+    def wrist_in_slot(self, use_id: str, grip: str, side: str, lo, hi, at=(0.0, 0.0, 0.0), yaw: float = 0.0,
+                      slide: float = 0.0, holder=None) -> np.ndarray:
+        """The wrist position (m) in a slot frame where the prop's class frame is turned `yaw` (deg about +Y, 0 = the
+        slot's axes, + toward +X from +Z) and moved to `at`, the prop slid `slide` (0-1) along its use's slide.
+        `holder` = the holder's position in the slot frame (faces twisting grips toward it)."""
+        r = _axis_angle(np.array([0.0, 1.0, 0.0]), math.radians(yaw))
+        at = np.asarray(at, float)
+        moved = at + r @ (self.slide(use_id) * float(slide))
+        h = None if holder is None else r.T @ (np.asarray(holder, float) - moved)
+        w = self.wrist(use_id, grip, lo, hi, side=side, holder=h)
+        return moved + r @ w.t
 
     def slide(self, use_id: str) -> np.ndarray:
         """The prop's full slide in the class frame (zero when the use does not slide)."""
@@ -189,6 +231,20 @@ class ObjectUse:
             s = pm["slide"]
             return parse_axis(s["axis"]) * float(s["distance"])
         return np.zeros(3)
+
+
+_CACHE: dict = {}
+
+
+def from_env() -> ObjectUse:
+    """The export named by `SCRIB_OBJECT_USE`, read again when the file changes."""
+    path = os.environ.get(ENV)
+    if not path:
+        raise ObjectUseError(f"set {ENV} to the file `bevyrrowind data export object-use` wrote")
+    key = (path, Path(path).stat().st_mtime_ns)
+    if _CACHE.get("key") != key:
+        _CACHE["key"], _CACHE["ou"] = key, ObjectUse.load(path)
+    return _CACHE["ou"]
 
 
 def reference_mismatches(ou: ObjectUse, tol: float = 1e-4) -> list[str]:

@@ -753,21 +753,9 @@ def grip_target(prop: dict, grip: str, side: str, slide: float, where: str) -> l
     return [round(float(x), 4), round(float(d[1]), 4), round(float(z), 4)]
 
 
-_OU_CACHE: dict = {}
-
-
 def _object_use():
-    """The export named by `SCRIB_OBJECT_USE`, read again when the file changes."""
-    import os
-
     from . import objectuse
-    path = os.environ.get(objectuse.ENV)
-    if not path:
-        raise objectuse.ObjectUseError(f"set {objectuse.ENV} to the file `bevyrrowind data export object-use` wrote")
-    key = (path, Path(path).stat().st_mtime_ns)
-    if _OU_CACHE.get("key") != key:
-        _OU_CACHE["key"], _OU_CACHE["ou"] = key, objectuse.ObjectUse.load(path)
-    return _OU_CACHE["ou"]
+    return objectuse.from_env()
 
 
 def _resolve_poses(pc: PhaseConstraints, out: dict, num_frames: int, where: str) -> None:

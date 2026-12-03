@@ -271,3 +271,35 @@ stance = "hub:stand.idle"
 id = "bed.stand.left.stance"
 from = "hub:stand.idle"
 at = "feet:bed.sit.edge.stance"
+
+# --- Scrib OU5 object use (2026-12-03): key poses with the hands on the game's grips (`ik = { hand_r = { grip =
+# "<use>:<grip>" } }` on a `prop` box, the game's export through SCRIB_OBJECT_USE), so a use take pinned on them holds
+# the prop where the game's grip puts it (Kimodo ignores hand keys: 0.14-0.60 m off in the first pass). The pelvis is
+# at the slot origin facing +Z; prop spots (m, slot frame: +X = the user's left) are Guess, tuned on the OU5 scene.
+# The cup is carried in the right hand (the dominant hand of an `either` grip).
+
+[[pose]]
+id = "carry.cup"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+prop = { furniture = "cup", at = [-0.14, 0.92, 0.30] }  # cup base before the right hip, forearm about level
+ik = { hand_r = { grip = "cup.carry:main" } }
+assert = { trunk_pitch_deg = [0, 10] }
+
+[[pose]]
+id = "cup.table.grasp"
+from = "hub:stand.idle"
+params = { surface = 0.80 }  # furniture.toml `table` top
+place = { x = 0.0, z = 0.0, yaw = 0 }
+joints = [["Spine1", [14, 0, 0]], ["Spine2", [10, 0, 0]], ["Chest", [8, 0, 0]]]  # a lean over the table
+prop = { furniture = "cup", at = [-0.16, "surface", 0.32] }  # on the table, 0.12 m in from its front edge
+ik = { hand_r = { grip = "cup.carry:main" } }
+assert = { trunk_pitch_deg = [10, 35] }
+
+[[pose]]
+id = "cup.drink.tilt"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+prop = { furniture = "cup", at = [-0.04, 1.42, 0.16] }  # the cup's base under the chin (the game's `keep` tilts it to the mouth)
+ik = { hand_r = { grip = "cup.drink:main" } }
+assert = { trunk_pitch_deg = [-5, 10] }

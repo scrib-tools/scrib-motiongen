@@ -1137,6 +1137,15 @@ palm = { t = [0.18, 0.0, 0.0], r = [0.0, 0.0, 90.0] }
 [use."chair.pull_out".prop_motion.slide]
 axis = "-z"
 distance = 0.4
+[prop_class.cup.keypoints]
+body = "centre"
+[use."cup.carry"]
+hands = "either"
+[use."cup.carry".grips.main]
+at = "body"
+palm = { t = [0.0, 0.0, -0.045], r = [0.0, 90.0, 0.0] }
+pivot = "body"
+twist = 180.0
 [hand_frame.humanoid]
 left = { t = [0.05, 0.0, -0.015], r = [180.0, 0.0, -90.0] }
 right = { t = [0.05, 0.0, -0.015], r = [180.0, 0.0, -90.0] }
@@ -1188,6 +1197,44 @@ def objectuse_checks(check, bands, d: Path) -> None:
         p0, p1 = (np.array(p) for p in hl["pos"])
         check(np.abs(p0 - want).max() < 1e-3 and abs((p0 - p1)[2] - 0.4) < 1e-3 and hl["frames"] == [30, 60],
               f"object-use: grip hand keys land on the game's grip seen from the stand spot, slid by the use: {hl['pos']}")
+    finally:
+        if old is None:
+            os.environ.pop(objectuse.ENV)
+        else:
+            os.environ[objectuse.ENV] = old
+    # A twisting grip faces the holder (Scrib `faced_grip`): a holder on +X of the cup gets the palm on the +X side.
+    side = ou.palm("cup.carry", "main", [-0.045, 0, -0.045], [0.045, 0.1, 0.045], holder=[1.0, 0.0, 0.0]).t
+    check(abs(side[0] - 0.045) < 1e-6 and abs(side[2]) < 1e-6,
+          f"object-use: a twisting grip swings about its pivot toward the holder: palm at {side.round(4).tolist()}")
+    # Grip IK on a key pose (poses.py `ik = { hand_r = { grip } }`): the wrist lands on the grip by construction.
+    from . import soma
+    from .poses import PoseBook, parse_poses_text, positions, _ix
+    take = d / "tpose.bvh"
+    soma.write_bvh(take, np.repeat(np.eye(3)[None], 77, 0)[None], np.array([[0.0, 0.95, 0.0]]), 30.0)
+    pz = parse_poses_text(f"""
+[[pose]]
+id = "grab"
+from = "clip:{take.as_posix()}#0"
+prop = {{ furniture = "cup", at = [-0.2, 1.1, 0.3], yaw = 30 }}
+ik = {{ hand_r = {{ grip = "cup.carry:main" }} }}
+[[pose]]
+id = "pull"
+from = "clip:{take.as_posix()}#0"
+prop = {{ furniture = "chair", at = [0.0, 0.0, 0.85] }}
+ik = {{ hand_l = {{ grip = "chair.pull_out:right", slide = 1.0 }} }}
+""", "<grip poses>")
+    os.environ[objectuse.ENV] = str(f)
+    try:
+        book = PoseBook(d, pz)
+        for pid, eff, joint, args in (("grab", "hand_r", "RightHand", ("cup.carry", "main", "right", [-0.045, 0, -0.045],
+                                                                        [0.045, 0.1, 0.045], [-0.2, 1.1, 0.3], 30.0, 0.0)),
+                                      ("pull", "hand_l", "LeftHand", ("chair.pull_out", "right", "left", [-0.25, 0, -0.25],
+                                                                       [0.25, 0.98, 0.25], [0.0, 0.0, 0.85], 0.0, 1.0))):
+            b = book.build(pid)
+            got = positions(b.local, b.root)[_ix(joint)]
+            want = ou.wrist_in_slot(*args, holder=np.array([b.root[0], 0.0, b.root[2]]))
+            check(float(np.linalg.norm(got - want)) < 1e-4 and b.ik[eff]["miss_cm"] < 0.01,
+                  f"object-use: grip IK puts the {joint} on the game's grip ({pid}: {got.round(4).tolist()}, ik {b.ik[eff]})")
     finally:
         if old is None:
             os.environ.pop(objectuse.ENV)

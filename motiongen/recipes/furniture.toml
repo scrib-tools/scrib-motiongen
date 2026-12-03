@@ -45,3 +45,18 @@ id = "counter"  # counter front face along X at z = `reach` in front of the user
 params = { surface = 0.94, reach = 0.30 }
 solids = [{ name = "top", min = [-1.5, 0.0, "reach"], max = [1.5, "surface", "reach+0.60"] }]
 spots = { lean = { x = 0.0, z = 0.0, yaw = 0 }, stand_back = { x = 0.0, z = -0.25, yaw = 0 } }
+
+# --- Scrib OU5 object use (2026-12-03): a table to pick a cup up from and put it down on, and the cup as a box (the
+# prop's bounds for the game's grips, `objectuse.py`; the game uses the model's cooked bounds). Table top 0.80 m: the
+# Scrib test levels' table (levels/anim-lab.ron, robe-walk.ron: a 1.6 x 0.8 x 0.9 box), so the OU5 scene uses the same.
+# Cup: Guess (a Morrowind redware cup, about 9 cm wide, 10 cm tall). The table's sizes are `params`, so another table regenerates.
+
+[[furniture]]
+id = "table"  # front edge along X at z = `reach` in front of the user's pelvis spot, top at `surface`; user faces +Z
+params = { surface = 0.80, reach = 0.20 }
+solids = [{ name = "top", min = [-0.8, 0.0, "reach"], max = [0.8, "surface", "reach+0.90"] }]
+spots = { stand = { x = 0.0, z = 0.0, yaw = 0 } }
+
+[[furniture]]
+id = "cup"  # the cup's bounds, base centre at the origin, up +Y
+solids = [{ name = "body", min = [-0.045, 0.0, -0.045], max = [0.045, 0.10, 0.045] }]

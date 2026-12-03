@@ -10,6 +10,12 @@ frame or another pose), then **pushed**, in this order:
    the joint's T-pose-convention local rotation;
 3. `ik = { hand_r = { height, forward, side }, ... }`: two-bone IK of hands (arm, forearm) and feet (thigh, shin) to a
    target in the character frame; the end joint keeps its world rotation.
+4. **Grips (Scrib OU4):** `ik = { hand_r = { grip = "<use>:<grip>", slide = 0..1 } }` puts the wrist where the game's
+   grip puts the hand bone on a prop (`objectuse.py`, the game's export from `SCRIB_OBJECT_USE`); the prop is the
+   pose's `prop = { furniture = "<furniture.toml id>", params = {}, at = [x, y, z], yaw = 0 }`: its boxes (union) as
+   the prop's bounds, its class frame turned `yaw` and moved to `at` in the slot frame; `slide` moves it along the
+   use's prop slide. A twisting grip faces the pelvis, as the game's faces the holder. Grip IK runs last (after the fit
+   and the stance), so the wrist is on the grip by construction (`motiongen poses` prints the miss).
 
 Then `assert` ranges are measured on the result and printed (a failed assert is a flag, not a verdict).
 
@@ -48,7 +54,10 @@ from .hubs import HubError, default_hubs
 HERE = Path(__file__).resolve().parent
 DEFAULT_POSES = HERE / "recipes" / "poses.toml"
 
-POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes", "furniture", "contacts", "at", "stance"}
+POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes", "furniture", "contacts", "at", "stance",
+             "prop"}
+PROP_KEYS = {"furniture", "params", "at", "yaw"}
+GRIP_IK_KEYS = {"grip", "slide"}
 # A parameter expression (MQ10a params): "<name>", "<name>+<m>" or "<name>-<m>", e.g. place.y = "surface+0.05".
 PARAM_EXPR_RE = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$")
 PLACE_KEYS = {"x", "z", "yaw", "y"}
@@ -103,6 +112,7 @@ class PoseDef:
     contacts: dict = field(default_factory=dict, hash=False)  # body group -> solid name | "floor"
     at: str = ""  # MQ22: the furniture spot the pose starts at; "feet:<pose ref>" = on that pose's feet (BG-193)
     stance: str = ""  # BG-193: "hub:<id>" | "pose:<id>": the feet keep that pose's stance (see PoseBook.build)
+    prop: dict = field(default_factory=dict, hash=False)  # OU4: the prop grip IK aims at (see the module docs, 4.)
 
     def pushed(self) -> bool:
         """True when the pose changes the body (joints, IK, a stance or a fit), not only its placement."""
@@ -200,8 +210,23 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
         if not isinstance(ik, dict) or set(ik) - set(IK_CHAINS):
             raise PoseError(f"{where}: ik keys must be among {sorted(IK_CHAINS)}")
         for eff, v in ik.items():
+            if isinstance(v, dict) and "grip" in v:
+                g, sl = v.get("grip"), v.get("slide", 0.0)
+                if (set(v) - GRIP_IK_KEYS or not eff.startswith("hand") or not isinstance(g, str) or g.count(":") != 1
+                        or not _num(sl) or not 0.0 <= float(sl) <= 1.0):
+                    raise PoseError(f"{where}: ik.{eff} = {{ grip = \"<use>:<grip>\", slide = 0..1 }} (hands only)")
+                if not isinstance(t.get("prop"), dict):
+                    raise PoseError(f"{where}: ik.{eff}: a grip target needs the pose's prop = {{ furniture, at, yaw }}")
+                continue
             if not isinstance(v, dict) or set(v) != IK_KEYS or not all(_numx(x, params) for x in v.values()):
                 raise PoseError(f"{where}: ik.{eff} must be {{ height = m, forward = m, side = m }} (all three)")
+        prop = t.get("prop", {})
+        ok = (isinstance(prop, dict) and not set(prop) - PROP_KEYS and isinstance(prop.get("furniture", ""), str)
+              and isinstance(prop.get("params", {}), dict) and _num(prop.get("yaw", 0.0))
+              and isinstance(prop.get("at", [0, 0, 0]), list) and len(prop.get("at", [0, 0, 0])) == 3
+              and all(_numx(x, params) for x in prop.get("at", [0, 0, 0])))
+        if not ok or (prop and not prop.get("furniture")):
+            raise PoseError(f"{where}: prop = {{ furniture = \"<id>\", params = {{}}, at = [x, y, z], yaw = deg }}")
         asserts = t.get("assert", {})
         if not isinstance(asserts, dict) or set(asserts) - assert_names():
             bad = sorted(set(asserts) - assert_names()) if isinstance(asserts, dict) else asserts
@@ -226,7 +251,7 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
             raise PoseError(f"{where}: contacts need a furniture (use furniture = \"none\" for the floor alone)")
         out[pid] = PoseDef(pid, s, dict(place), tuple(jl), {e: dict(v) for e, v in ik.items()},
                            {k: (v[0], v[1]) for k, v in asserts.items()}, src, {k: float(v) for k, v in params.items()},
-                           furniture, dict(contacts), at, stance)
+                           furniture, dict(contacts), at, stance, dict(prop))
     for p in out.values():  # pose -> pose references exist and never loop
         seen, cur = [p.id], p
         while cur.src.startswith("pose:"):
@@ -564,6 +589,25 @@ class PoseBook:
             cur = self.poses[split_ref(cur.src[5:])[0]]
         return self._solids(cur.furniture, prm, key) if cur.furniture else {}
 
+    def grip_target(self, d: PoseDef, t: dict, eff: str, prm: dict, root: np.ndarray, key: str) -> np.ndarray:
+        """World (slot frame) wrist target of a grip IK (module docs, 4.)."""
+        from . import objectuse
+        use, _, grip = t["grip"].partition(":")
+        pp = d.prop
+        fur = fitmod.default_furniture().get(pp["furniture"])
+        if fur is None:
+            raise PoseError(f"pose '{key}': prop furniture '{pp['furniture']}' not in furniture.toml")
+        try:
+            solids = fitmod.resolve_solids(fur, {**fur.params, **pp.get("params", {})}, resolve)
+            lo = np.min([a for a, _ in solids.values()], axis=0)
+            hi = np.max([b for _, b in solids.values()], axis=0)
+            at = [resolve(x, prm) for x in pp.get("at", [0.0, 0.0, 0.0])]
+            return objectuse.from_env().wrist_in_slot(
+                use, grip, "left" if eff.endswith("_l") else "right", lo, hi, at, float(pp.get("yaw", 0.0)),
+                float(t.get("slide", 0.0)), holder=np.array([root[0], 0.0, root[2]]))
+        except (objectuse.ObjectUseError, fitmod.FitError) as e:
+            raise PoseError(f"pose '{key}': ik.{eff}: {e}") from e
+
     def build(self, ref: str) -> BuiltPose:
         """Build `<pose id>[@name=<m>,...]`: parameters override the pose's defaults (and pass down a pose chain)."""
         pid, over = split_ref(ref)
@@ -583,7 +627,8 @@ class PoseBook:
         try:
             local, root, source, hub = self.frame(src)
             pl = {k: resolve(v, prm) for k, v in d.place.items()}
-            iks = {e: {k: resolve(x, prm) for k, x in t.items()} for e, t in d.ik.items()}
+            iks = {e: {k: resolve(x, prm) for k, x in t.items()} for e, t in d.ik.items() if "grip" not in t}
+            grips = {e: t for e, t in d.ik.items() if "grip" in t}
             asserts = {k: (resolve(a, prm), resolve(b, prm)) for k, (a, b) in d.asserts.items()}
         except PoseError as e:
             raise PoseError(f"pose '{key}': {e}") from e
@@ -637,6 +682,12 @@ class PoseBook:
         if d.stance:
             local, stance_ik = self._stance(local, root, d.stance, key, solids or self._chain_solids(d, prm, key))
             ik.update(stance_ik)
+        if grips:
+            h = heading(local, root)
+            for eff, t in grips.items():
+                target = self.grip_target(d, t, eff, prm, root, key)
+                hint = soma.rot_y(h) @ np.array(STRAIGHT_HINT["hand"])
+                local, ik[eff] = two_bone_ik(local, root, IK_CHAINS[eff], target, hint)
         values = measure(local, root)
         kept = not (d.joints or d.ik or d.stance) and (report is None or report.unchanged)  # placed and a no-op fit: still the hub
         b = BuiltPose(key, local, root, source, hub if kept else None, ik, values, check_asserts(values, asserts),
