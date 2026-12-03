@@ -346,16 +346,15 @@ ik = { hand_l = { grip = "stool.carry:left" }, hand_r = { grip = "stool.carry:ri
 
 # Chair pull-out / push-in (Scrib IN9b2): the user stands behind the backrest (seat frame z -0.85, facing +Z), takes
 # the backrest top in both hands and pulls the chair 0.4 m toward the body (the game slides it linearly between the
-# grip and the release), then the push back from the same floor spot. Grip sides: IN9b2 swaps the pack's chair grips
-# for a user behind the backrest (`left` at +0.18 x with the old `right` palm); until it lands in the export the
-# user's left hand takes grip "right" (the same numbers): rename to "left"/"right" when it does.
+# grip and the release), then the push back from the same floor spot. Grip sides: IN9b2's chair grips are named for
+# a user behind the backrest (`left` at +0.18 x), so each hand takes its own side's grip.
 [[pose]]
 id = "chair.pull.grip"
 from = "hub:stand.idle"
 place = { x = 0.0, z = -0.85, yaw = 0 }
 joints = [["Hips", [15, 0, 0]], ["LeftLeg", [-15, 0, 0]], ["RightLeg", [-15, 0, 0]], ["Spine1", [10, 0, 0]], ["Spine2", [8, 0, 0]], ["Chest", [6, 0, 0]]]  # a hip hinge and lean to the backrest
 prop = { furniture = "chair", at = [0.0, 0.0, 0.0] }
-ik = { hand_l = { grip = "chair.pull_out:right" }, hand_r = { grip = "chair.pull_out:left" } }
+ik = { hand_l = { grip = "chair.pull_out:left" }, hand_r = { grip = "chair.pull_out:right" } }
 
 [[pose]]
 id = "chair.pull.half"
@@ -363,14 +362,14 @@ from = "hub:stand.idle"
 place = { x = 0.0, z = -0.85, yaw = 0 }
 joints = [["Hips", [8, 0, 0]], ["LeftLeg", [-8, 0, 0]], ["RightLeg", [-8, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [3, 0, 0]], ["Chest", [2, 0, 0]]]
 prop = { furniture = "chair", at = [0.0, 0.0, 0.0] }
-ik = { hand_l = { grip = "chair.pull_out:right", slide = 0.5 }, hand_r = { grip = "chair.pull_out:left", slide = 0.5 } }
+ik = { hand_l = { grip = "chair.pull_out:left", slide = 0.5 }, hand_r = { grip = "chair.pull_out:right", slide = 0.5 } }
 
 [[pose]]
 id = "chair.pull.done"
 from = "hub:stand.idle"
 place = { x = 0.0, z = -0.85, yaw = 0 }
 prop = { furniture = "chair", at = [0.0, 0.0, 0.0] }
-ik = { hand_l = { grip = "chair.pull_out:right", slide = 1.0 }, hand_r = { grip = "chair.pull_out:left", slide = 1.0 } }
+ik = { hand_l = { grip = "chair.pull_out:left", slide = 1.0 }, hand_r = { grip = "chair.pull_out:right", slide = 1.0 } }
 
 # The push back: the chair is where the pull-out left it (0.4 m toward the user), the user on the same spot.
 [[pose]]
@@ -378,7 +377,7 @@ id = "chair.push.grip"
 from = "hub:stand.idle"
 place = { x = 0.0, z = -0.85, yaw = 0 }
 prop = { furniture = "chair", at = [0.0, 0.0, -0.4] }
-ik = { hand_l = { grip = "chair.push_in:right" }, hand_r = { grip = "chair.push_in:left" } }
+ik = { hand_l = { grip = "chair.push_in:left" }, hand_r = { grip = "chair.push_in:right" } }
 
 [[pose]]
 id = "chair.push.half"
@@ -386,7 +385,7 @@ from = "hub:stand.idle"
 place = { x = 0.0, z = -0.85, yaw = 0 }
 joints = [["Hips", [8, 0, 0]], ["LeftLeg", [-8, 0, 0]], ["RightLeg", [-8, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [3, 0, 0]], ["Chest", [2, 0, 0]]]
 prop = { furniture = "chair", at = [0.0, 0.0, -0.4] }
-ik = { hand_l = { grip = "chair.push_in:right", slide = 0.5 }, hand_r = { grip = "chair.push_in:left", slide = 0.5 } }
+ik = { hand_l = { grip = "chair.push_in:left", slide = 0.5 }, hand_r = { grip = "chair.push_in:right", slide = 0.5 } }
 
 [[pose]]
 id = "chair.push.done"
@@ -394,4 +393,4 @@ from = "hub:stand.idle"
 place = { x = 0.0, z = -0.85, yaw = 0 }
 joints = [["Hips", [15, 0, 0]], ["LeftLeg", [-15, 0, 0]], ["RightLeg", [-15, 0, 0]], ["Spine1", [10, 0, 0]], ["Spine2", [8, 0, 0]], ["Chest", [6, 0, 0]]]
 prop = { furniture = "chair", at = [0.0, 0.0, -0.4] }
-ik = { hand_l = { grip = "chair.push_in:right", slide = 1.0 }, hand_r = { grip = "chair.push_in:left", slide = 1.0 } }
+ik = { hand_l = { grip = "chair.push_in:left", slide = 1.0 }, hand_r = { grip = "chair.push_in:right", slide = 1.0 } }
