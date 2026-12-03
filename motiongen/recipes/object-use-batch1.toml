@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib AN27 / AN29 first batch (2026-12-03): the object-use clips the game plays (superfargoth
+# interaction-object-use.md; the game binds a use's `clips` family to the graph slot of that name). Kimodo only. Every
+# clip is in place (the walker host drives the playhead, `RootMotionMode::Progress`: root motion is dropped).
+#
+# Grip hand keys (`grip`, `prop`) come from the game's resolved object-use export (`bevyrrowind data export object-use
+# <file>`, read through SCRIB_OBJECT_USE): no grip number is typed here. Run with
+#   SCRIB_OBJECT_USE="<scrib>/animation packs/object-use.toml" --hub-root "<scrib>/animation packs/generated"
+#   --out "<scrib>/animation packs/generated/use1"
+# Picked by rule in Scrib (hand error to the keys, then the cook's foot lock, then least jerk), never by eye. Marks
+# (attach, contact.<hand>, release) are the hand keys' times below, authored on the Scrib slot (`sources.ron` `events`).
+
+# --- Chair pull-out / push-in (IN9b, IN9b2 geometry): the user stands behind the backrest facing +Z (seat frame,
+# z = -0.85), takes the backrest top in both hands and pulls the chair 0.4 m toward the body; the runtime slides the
+# chair linearly from the first contact (1.0 s) to the release (1.9 s), so the hands are keyed at a steady speed in that
+# window. Grip sides: until IN9b2 swaps them in the game's data (queued), the pack's `right` grip is the one on the
+# user's left from behind, hence `hand_l` takes grip "right" (and the reverse).
+
+[[activity]]
+id = "use.pull_out.chair"
+point = "ground"
+props = ["chair"]
+phases = ["act"]
+variants = 8
+duration = 3.0
+prompt = "A person standing behind a chair leans forward a little, takes the top of its backrest in both hands and pulls the chair back toward themselves, then lets go and stands upright. The feet stay planted."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "fixed_xz", prop = { use = "chair.pull_out", furniture = "chair", stand = [0.0, -0.85] }, hand_l = [{ grip = "right", at = [0.9, 1.0] }, { grip = "right", slide = 0.3333, at = [1.3] }, { grip = "right", slide = 0.6667, at = [1.6] }, { grip = "right", slide = 1.0, at = [1.9] }], hand_r = [{ grip = "left", at = [0.9, 1.0] }, { grip = "left", slide = 0.3333, at = [1.3] }, { grip = "left", slide = 0.6667, at = [1.6] }, { grip = "left", slide = 1.0, at = [1.9] }] }
+
+# The push back after the sitter stood up: the same spot on the floor, so 0.45 m behind the pulled chair's frame.
+[[activity]]
+id = "use.push_in.chair"
+point = "ground"
+props = ["chair"]
+phases = ["act"]
+variants = 8
+duration = 3.0
+prompt = "A person standing behind a chair takes the top of its backrest in both hands and pushes the chair forward away from themselves, then lets go and stands upright. The feet stay planted."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "fixed_xz", prop = { use = "chair.push_in", furniture = "chair", stand = [0.0, -0.45] }, hand_l = [{ grip = "right", at = [0.9, 1.0] }, { grip = "right", slide = 0.3333, at = [1.3] }, { grip = "right", slide = 0.6667, at = [1.6] }, { grip = "right", slide = 1.0, at = [1.9] }], hand_r = [{ grip = "left", at = [0.9, 1.0] }, { grip = "left", slide = 0.3333, at = [1.3] }, { grip = "left", slide = 0.6667, at = [1.6] }, { grip = "left", slide = 1.0, at = [1.9] }] }
+
+# --- Carries (IN35 player grab, IN9a NPC hold, AI31 errands): upper-body hold loops over locomotion (`layer: upper`),
+# looped whole in the game, so the hand is keyed at one carry spot for the whole take. One-hand carries are in the
+# right (dominant) hand; the game's grip IK lays the prop on the hand, so only the wrist spot is typed here.
+# Carry spots: Guess (wrist height m, forward m, side m), to be tuned on the object-use test scene (OU5).
+
+[[activity]]
+id = "use.carry.cup"
+point = "ground"
+props = ["cup"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a cup upright in the right hand in front of the belly, the forearm level, the left arm hanging loosely, breathing calmly."
+constraints.act = { root = "fixed", hand_r = { height = 1.0, forward = 0.3, side = 0.18 } }
+
+[[activity]]
+id = "use.carry.bottle"
+point = "ground"
+props = ["bottle"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a bottle by its neck in the right hand in front of the hip, the left arm hanging loosely, breathing calmly."
+constraints.act = { root = "fixed", hand_r = { height = 0.95, forward = 0.22, side = 0.2 } }
+
+[[activity]]
+id = "use.carry.book"
+point = "ground"
+props = ["book"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a closed book in the right hand down at the side, the arm hanging loosely, breathing calmly."
+constraints.act = { root = "fixed", hand_r = { height = 0.8, forward = 0.05, side = 0.25 } }
+
+[[activity]]
+id = "use.carry.hammer"
+point = "ground"
+props = ["hammer"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a hammer by its handle in the right hand down at the side, the arm hanging loosely, breathing calmly."
+constraints.act = { root = "fixed", hand_r = { height = 0.8, forward = 0.05, side = 0.25 } }
+
+[[activity]]
+id = "use.carry.bucket"
+point = "ground"
+props = ["bucket"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands holding a heavy bucket by its handle in the right hand down at the side, the arm straight, the shoulder pulled down a little by the weight, breathing calmly."
+constraints.act = { root = "fixed", hand_r = { height = 0.75, forward = 0.0, side = 0.27 } }
+
+[[activity]]
+id = "use.carry.broom"
+point = "ground"
+props = ["broom"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding an upright broom by its handle in the right hand beside the body, the elbow bent, breathing calmly."
+constraints.act = { root = "fixed", hand_r = { height = 1.05, forward = 0.15, side = 0.25 } }
+
+# Two-hand: the stool held in front at belly height by its two rims (the game's `rim_left` / `rim_right` grips), seat
+# up; the user faces the stool (yaw 180 in its frame: the grips' left is the user's left), lifted 0.3 m.
+[[activity]]
+id = "use.carry.stool"
+point = "ground"
+props = ["stool"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands holding a small wooden stool in front of the belly with both hands on the edges of its seat, breathing calmly."
+constraints.act = { root = "fixed", prop = { use = "stool.carry", furniture = "stool", stand = [0.0, 0.38], yaw = 180, lift = 0.3 }, hand_l = { grip = "" }, hand_r = { grip = "" } }

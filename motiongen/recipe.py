@@ -25,9 +25,11 @@ MAX_KEYFRAMES = 19  # Kimodo: fewer than 20 constrained frames per constraint ty
 DEFAULT_KEY_SPACING_S = 0.5
 
 ACTIVITY_KEYS = {"id", "point", "props", "phases", "variants", "duration", "prompt", "constraints", "notes", "seed", "cfg_weight"}
-PHASE_CONSTRAINT_KEYS = {"pelvis_height", "root", "hand_l", "hand_r", "start_pose", "end_pose", "pose_frames", "keys", "pose_keys"}
+PHASE_CONSTRAINT_KEYS = {"pelvis_height", "root", "hand_l", "hand_r", "start_pose", "end_pose", "pose_frames", "keys", "pose_keys", "prop"}
 HEIGHT_TABLE_KEYS = {"height", "at"}
-HAND_KEYS = {"height", "forward", "side", "at"}
+HAND_KEYS = {"height", "forward", "side", "at", "grip", "slide"}
+# `prop = { use, furniture, stand = [x, z], yaw, params, lift }` (Scrib OU4): the object use whose grips place `grip` hand keys.
+PROP_KEYS = {"use", "furniture", "stand", "yaw", "params", "lift"}
 ID_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*$")
 PHASE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 BAND_REF_RE = re.compile(r"^band\.([a-z_]+)\s*(?:([+-])\s*([0-9]*\.?[0-9]+))?$")
@@ -101,6 +103,11 @@ class HandSpec:
     forward: float
     side: float
     at: Any
+    # Scrib OU4: `grip = "<grip name>"` (default: `left` / `right` by the hand) of the phase's `prop` use: the wrist
+    # goes where the game's grip puts the hand bone (objectuse.py), `slide` (0-1) along the use's prop slide;
+    # height / forward / side are then unused.
+    grip: str | None = None
+    slide: float = 0.0
 
 
 @dataclass
@@ -124,6 +131,10 @@ class PhaseConstraints:
     # Scrib BG-201: seconds inside the phase where the start pose is keyed again (a hold on furniture Kimodo cannot
     # see: the counter lean's forearms sank 14-27 cm with only its ends pinned, hand keys were not followed).
     pose_keys: list[float] = field(default_factory=list)
+    # Scrib OU4: the object use the `grip` hand keys follow, the furniture box it is on and where the actor stands
+    # in that box's frame: `{ use, furniture, stand = [x, z], yaw = 0, params = {}, lift = 0 }` (`lift`: metres the
+    # piece is held above the floor, a carried stool).
+    prop: dict | None = None
 
     def is_empty(self) -> bool:
         return (self.pelvis_height is None and self.root is None and not self.hands
@@ -234,6 +245,19 @@ def _parse_phase_constraints(src: str, where: str, t: Any, hubs=None) -> PhaseCo
         if not isinstance(k, (int, float)) or isinstance(k, bool) or k <= 0:
             raise _err(src, where, "keys must be a positive keyframe spacing in seconds")
         pc.keys = float(k)
+    if "prop" in t:
+        v, w = t["prop"], f"{where}.prop"
+        if not isinstance(v, dict):
+            raise _err(src, w, "must be a table { use, furniture, stand = [x, z], yaw = 0, params = {} }")
+        _check_keys(src, w, v, PROP_KEYS)
+        if not isinstance(v.get("use"), str) or not isinstance(v.get("furniture"), str):
+            raise _err(src, w, "needs 'use' (an object use id, `chair.pull_out`) and 'furniture' (a furniture.toml id)")
+        st = v.get("stand", [0.0, 0.0])
+        if not (isinstance(st, list) and len(st) == 2 and all(isinstance(x, (int, float)) for x in st)):
+            raise _err(src, w, "stand = [x, z] (metres, in the furniture frame)")
+        pc.prop = {"use": v["use"], "furniture": v["furniture"], "stand": [float(x) for x in st],
+                   "yaw": float(v.get("yaw", 0.0)), "params": dict(v.get("params", {})),
+                   "lift": float(v.get("lift", 0.0))}
     if "pelvis_height" in t:
         v = t["pelvis_height"]
         w = f"{where}.pelvis_height"
@@ -283,15 +307,22 @@ def _parse_phase_constraints(src: str, where: str, t: Any, hubs=None) -> PhaseCo
         for i, h in enumerate(hs):
             wi = f"{w}[{i}]" if many else w
             _check_keys(src, wi, h, HAND_KEYS)
-            if "height" not in h:
+            if "grip" in h:
+                if pc.prop is None:
+                    raise _err(src, wi, "a 'grip' key needs the phase's 'prop' (which use, which furniture)")
+                if not isinstance(h["grip"], str):
+                    raise _err(src, wi, "grip = '<grip name>' ('' = left / right by the hand)")
+            elif "height" not in h:
                 raise _err(src, wi, "missing 'height'")
             if many and "at" not in h:
                 raise _err(src, wi, "each table in a list needs 'at'")
             pc.hands[side].append(HandSpec(
-                _height_value(src, wi, h["height"]),
+                _height_value(src, wi, h["height"]) if "height" in h else 0.0,
                 float(h.get("forward", 0.35)),
                 float(h.get("side", 0.2)),
                 _at_value(src, wi, h.get("at", "all")),
+                (h["grip"] or ("left" if side == "l" else "right")) if "grip" in h else None,
+                float(h.get("slide", 0.0)),
             ))
     return pc
 
@@ -680,6 +711,8 @@ def resolve_constraints(pc: PhaseConstraints, band: Band, bands: Bands, scale: f
             out["root"] = {"type": "path", "frames": frames, "points": [[p[0], p[1]] for p in pts]}
     for side, groups in sorted(pc.hands.items()):
         def pos(h, side=side):
+            if h.grip is not None:
+                return grip_target(pc.prop, h.grip, "left" if side == "l" else "right", h.slide, f"{where}.hand_{side}")
             y = _resolve_height(h.height, band, bands, scale, f"{where}.hand_{side}")
             x = h.side if side == "l" else -h.side  # canonical frame: facing +Z, left hand on +X
             return [round(x, 4), y, round(h.forward, 4)]
@@ -690,6 +723,51 @@ def resolve_constraints(pc: PhaseConstraints, band: Band, bands: Bands, scale: f
         out[f"hand_{side}"] = {"pos": poss, "frames": frames, "root_xz": root_xz}
     _resolve_poses(pc, out, num_frames, where)
     return out
+
+
+def grip_target(prop: dict, grip: str, side: str, slide: float, where: str) -> list[float]:
+    """Kimodo canonical wrist target of one grip of the prop's use (Scrib OU4): the game's grip on the furniture box
+    (the union of its solids, furniture.toml), slid `slide` (0-1) along the use's prop slide, seen from the actor
+    standing at `stand` = [x, z] facing `yaw` (deg, 0 = +Z, + toward +X) in the furniture frame. The box is SOMA
+    space like `fit.py`'s (unscaled); the export is read from `SCRIB_OBJECT_USE`."""
+    import numpy as np
+
+    from . import fit, objectuse, poses
+    try:
+        ou = _object_use()
+        furn = fit.default_furniture().get(prop["furniture"])
+        if furn is None:
+            raise RecipeError(f"{where}: no furniture '{prop['furniture']}' in furniture.toml")
+        solids = fit.resolve_solids(furn, prop["params"], poses.resolve)
+        lo = np.min([a for a, _ in solids.values()], axis=0)
+        hi = np.max([b for _, b in solids.values()], axis=0)
+        w = ou.wrist(prop["use"], grip, lo, hi, side=side)
+        p = w.t + ou.slide(prop["use"]) * slide
+    except (objectuse.ObjectUseError, fit.FitError) as e:
+        raise RecipeError(f"{where}: {e}") from e
+    d = p - np.array([prop["stand"][0], -prop.get("lift", 0.0), prop["stand"][1]])
+    th = math.radians(prop["yaw"])
+    c, s_ = math.cos(th), math.sin(th)
+    # Ry(yaw) maps the actor's +Z (canonical forward) to the stand heading; its transpose maps back.
+    x, z = c * d[0] - s_ * d[2], s_ * d[0] + c * d[2]
+    return [round(float(x), 4), round(float(d[1]), 4), round(float(z), 4)]
+
+
+_OU_CACHE: dict = {}
+
+
+def _object_use():
+    """The export named by `SCRIB_OBJECT_USE`, read again when the file changes."""
+    import os
+
+    from . import objectuse
+    path = os.environ.get(objectuse.ENV)
+    if not path:
+        raise objectuse.ObjectUseError(f"set {objectuse.ENV} to the file `bevyrrowind data export object-use` wrote")
+    key = (path, Path(path).stat().st_mtime_ns)
+    if _OU_CACHE.get("key") != key:
+        _OU_CACHE["key"], _OU_CACHE["ou"] = key, objectuse.ObjectUse.load(path)
+    return _OU_CACHE["ou"]
 
 
 def _resolve_poses(pc: PhaseConstraints, out: dict, num_frames: int, where: str) -> None:

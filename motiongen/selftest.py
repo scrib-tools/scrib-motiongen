@@ -388,7 +388,7 @@ def profile_checks(check, bands) -> None:
 
 def hub_checks(check, bands) -> None:
     real = load_hubs(DEFAULT_HUBS)
-    check({"stand.idle", "sit.chair", "sit.stool", "sit.chair.seat54", "sit.bench", "sit.floor", "sit.chair@old", "stand.idle@old", "lie.bed"} == set(real) and real["sit.chair"].family == "chair" and real["sit.chair@old"].body == "sit.chair@old"
+    check({"stand.idle", "sit.chair", "sit.stool", "sit.chair.seat54", "sit.bench", "sit.floor", "sit.chair@old", "stand.idle@old", "lie.bed", "walk.down.left", "walk.down.right"} == set(real) and real["sit.chair"].family == "chair" and real["sit.chair@old"].body == "sit.chair@old"
           and real["stand.idle"].hands == {"L": "empty", "R": "empty"} and all(h.source.endswith(".bvh") for h in real.values()),
           f"recipes/hubs.toml: {len(real)} hubs parse ({', '.join(sorted(real))})")
     root = os.environ.get("MOTIONGEN_HUB_ROOT")
@@ -1118,6 +1118,90 @@ variants = [{}, { tokens = [8, [6, 9]] }]
             check(needle in str(e), f"pose_piece rejects {label}: {str(e)[:90]}")
 
 
+# A minimal object-use export (Scrib `bevyrrowind data export object-use`, OU4): the chair's pull-out, with the
+# reference values worked by hand on the export's reference box (min [-0.25, 0, -0.2], max [0.3, 1, 0.15]).
+OU_FIXTURE = """
+schema = 1
+[prop_class.chair.keypoints]
+back_top = "top&min_z+0.03z-0.03"
+seat = "centre"
+[use."chair.pull_out"]
+hands = "both"
+clips = "use.pull_out.chair"
+[use."chair.pull_out".grips.left]
+at = "back_top"
+palm = { t = [-0.18, 0.0, 0.0], r = [0.0, 0.0, -90.0] }
+[use."chair.pull_out".grips.right]
+at = "back_top"
+palm = { t = [0.18, 0.0, 0.0], r = [0.0, 0.0, 90.0] }
+[use."chair.pull_out".prop_motion.slide]
+axis = "-z"
+distance = 0.4
+[hand_frame.humanoid]
+left = { t = [0.05, 0.0, -0.015], r = [180.0, 0.0, -90.0] }
+right = { t = [0.05, 0.0, -0.015], r = [180.0, 0.0, -90.0] }
+[reference]
+min = [-0.25, 0.0, -0.2]
+max = [0.3, 1.0, 0.15]
+[reference.keypoints.chair]
+back_top = [0.025, 0.97, -0.17]
+seat = [0.025, 0.5, -0.025]
+[reference.palms."chair.pull_out"]
+left = { t = [-0.155, 0.97, -0.17], q = [0.0, 0.0, -0.70710678, 0.70710678] }
+right = { t = [0.205, 0.97, -0.17], q = [0.0, 0.0, 0.70710678, 0.70710678] }
+"""
+
+OU_RECIPE = """
+[[activity]]
+id = "use.pull_out.chair"
+point = "ground"
+phases = ["act"]
+duration = 3.0
+prompt = "x"
+constraints.act = { root = "fixed", prop = { use = "chair.pull_out", furniture = "chair", stand = [0.0, -0.85] }, hand_l = [{ grip = "", at = [1.0] }, { grip = "", slide = 1.0, at = [2.0] }], hand_r = { grip = "", at = [1.0] } }
+"""
+
+
+def objectuse_checks(check, bands, d: Path) -> None:
+    import os
+
+    import numpy as np
+
+    import tomllib
+
+    from . import objectuse
+    ou = objectuse.ObjectUse(tomllib.loads(OU_FIXTURE), "<fixture>")
+    bad = objectuse.reference_mismatches(ou)
+    check(not bad, f"object-use: keypoint expressions and palm frames match the hand-worked reference {bad}")
+    w = ou.wrist("chair.pull_out", "left", [-0.25, 0.0, -0.2], [0.3, 1.0, 0.15])
+    palm = ou.palm("chair.pull_out", "left", [-0.25, 0.0, -0.2], [0.3, 1.0, 0.15])
+    check(abs(float(np.linalg.norm(w.t - palm.t)) - math.hypot(0.05, 0.015)) < 1e-6 and list(ou.slide("chair.pull_out")) == [0.0, 0.0, -0.4],
+          f"object-use: the wrist sits the hand frame's offset from the palm; the slide is -z 0.4 m")
+    f = d / "object-use.toml"
+    f.write_text(OU_FIXTURE, encoding="utf-8")
+    old = os.environ.get(objectuse.ENV)
+    os.environ[objectuse.ENV] = str(f)
+    try:
+        hl = plan(parse_recipe_text(OU_RECIPE, "<ou>"), bands)[0].constraints["hand_l"]
+        # Chair box (furniture.toml): x +-0.25, y 0..0.98, z -0.25..0.25: back_top (0, 0.95, -0.22), the actor at z -0.85.
+        want = ou.wrist("chair.pull_out", "left", [-0.25, 0.0, -0.25], [0.25, 0.98, 0.25]).t - np.array([0.0, 0.0, -0.85])
+        p0, p1 = (np.array(p) for p in hl["pos"])
+        check(np.abs(p0 - want).max() < 1e-3 and abs((p0 - p1)[2] - 0.4) < 1e-3 and hl["frames"] == [30, 60],
+              f"object-use: grip hand keys land on the game's grip seen from the stand spot, slid by the use: {hl['pos']}")
+    finally:
+        if old is None:
+            os.environ.pop(objectuse.ENV)
+        else:
+            os.environ[objectuse.ENV] = old
+    real = os.environ.get(objectuse.ENV)
+    if real:
+        r = objectuse.ObjectUse.load(real)
+        bad = objectuse.reference_mismatches(r)
+        check(not bad, f"object-use: the game's export ({real}, {len(r.uses)} uses) matches this reader's maths {bad[:3]}")
+    else:
+        print(f"skip  object-use: {objectuse.ENV} not set (the game's export is checked when it is)")
+
+
 def main() -> int:
     fails = 0
 
@@ -1130,7 +1214,15 @@ def main() -> int:
     seat_families = {"seat_floor", "seat_chair", "seat_bench", "seat_stool", "seat_chair_old"}  # AN26a sit-batch1
     check(bands.placeholder and set(bands.points) == {"seat", "table", "counter", "bed", "ground"} | seat_families,
           "default_bands.json: 5 placeholder kinds + 5 seat family kinds")
-    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if p.name not in ("hubs.toml", "poses.toml", "postures.toml", "body.toml", "furniture.toml") and not p.name.startswith("links-") and not p.name.endswith("-links.toml"))
+    import tomllib
+    # Activity recipes only: link recipes, hubs, poses, furniture, body, postures and creature configs live beside them.
+    recipes = sorted(p for p in (HERE / "recipes").glob("*.toml") if "activity" in tomllib.loads(p.read_text(encoding="utf-8")))
+    # Recipes with grip keys need the game's object-use export (Scrib OU4); planned only when it is named.
+    if not os.environ.get("SCRIB_OBJECT_USE"):
+        held = [p for p in recipes if "prop = {" in p.read_text(encoding="utf-8")]
+        recipes = [p for p in recipes if p not in held]
+        for p in held:
+            print(f"skip  {p.name}: grip keys need SCRIB_OBJECT_USE (the game's object-use export)")
     acts = load_recipes(recipes)
     jobs = plan(acts, bands)
     check(len(acts) >= 3, f"{len(recipes)} recipe files, {len(acts)} activities parse")
@@ -1198,6 +1290,7 @@ def main() -> int:
         pose_checks(check, Path(d))
         fit_checks(check, Path(d))
         piece_checks(check, Path(d))
+        objectuse_checks(check, bands, Path(d))
         triage_checks(check, Path(d))
     param_checks(check)
 

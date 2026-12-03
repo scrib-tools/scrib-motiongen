@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The game's resolved object-use table (Scrib OU4, superfargoth interaction-object-use.md "Generator side").
+
+Scrib writes it with `bevyrrowind data export object-use <file>` (code defaults + every enabled mod's layer); this
+module reads that file on every run, from `SCRIB_OBJECT_USE` (a path; never a copy in this repo), so a generated use
+clip puts its hands where the game's grips are. No grip, keypoint or palm number lives here: only the maths the
+export's schema defines (keypoint expressions over a box, palm frames, the skeleton's hand bone -> palm frame),
+checked against the export's own `[reference]` section (`selftest`).
+
+Frames (the game's): class frame +Y up, metres; rotations `[x, y, z]` Euler degrees applied X, then Y, then Z
+(glam `EulerRot::XYZ`, intrinsic: R = Rx @ Ry @ Rz). The hand frame: palm centre, +Y toward the middle fingertip,
++Z out of the palm. Seats: front along +Z, backrest on the -Z side (motiongen's furniture frames are the same).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+ENV = "SCRIB_OBJECT_USE"
+SCHEMA = 1
+
+
+class ObjectUseError(ValueError):
+    pass
+
+
+def rot_xyz_deg(r) -> np.ndarray:
+    """Euler degrees applied X, then Y, then Z (intrinsic), as a 3x3 matrix."""
+    a, b, c = (math.radians(float(v)) for v in r)
+    rx = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+    ry = np.array([[math.cos(b), 0, math.sin(b)], [0, 1, 0], [-math.sin(b), 0, math.cos(b)]])
+    rz = np.array([[math.cos(c), -math.sin(c), 0], [math.sin(c), math.cos(c), 0], [0, 0, 1]])
+    return rx @ ry @ rz
+
+
+def quat_to_mat(q) -> np.ndarray:
+    x, y, z, w = (float(v) for v in q)
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ])
+
+
+_AXES = {"x": 0, "y": 1, "z": 2}
+
+
+def parse_axis(text: str) -> np.ndarray:
+    """A signed unit axis: `+x`, `-z`, `y`."""
+    t = text.strip()
+    sign = -1.0 if t.startswith("-") else 1.0
+    name = t.lstrip("+-")
+    if name not in _AXES:
+        raise ObjectUseError(f"axis {text!r}: expected [+-]x|y|z")
+    v = np.zeros(3)
+    v[_AXES[name]] = sign
+    return v
+
+
+def resolve_expr(text: str, lo, hi, up=(0.0, 1.0, 0.0)) -> np.ndarray:
+    """A bounds expression (`anchor(&anchor)* (+-metres[axis])*`, Scrib `BoundsExpr`) on the box `lo`..`hi`."""
+    lo, hi, up = np.asarray(lo, float), np.asarray(hi, float), np.asarray(up, float)
+    t = text.strip()
+    cut = min([i for i in (t.find("+"), t.find("-")) if i >= 0], default=len(t))
+    p = (lo + hi) * 0.5
+    ua = int(np.argmax(np.abs(up)))
+    upos = up[ua] > 0
+    for name in t[:cut].split("&"):
+        name = name.strip()
+        if name in ("centre", "center"):
+            continue
+        if name == "top":
+            p[ua] = hi[ua] if upos else lo[ua]
+        elif name == "bottom":
+            p[ua] = lo[ua] if upos else hi[ua]
+        else:
+            side, _, axis = name.partition("_")
+            if side not in ("min", "max") or axis not in _AXES:
+                raise ObjectUseError(f"keypoint {text!r}: unknown anchor {name!r}")
+            a = _AXES[axis]
+            p[a] = hi[a] if side == "max" else lo[a]
+    rest = t[cut:]
+    while rest:
+        sign = -1.0 if rest[0] == "-" else 1.0
+        body = rest[1:]
+        end = min([i for i in (body.find("+"), body.find("-")) if i >= 0], default=len(body))
+        term = body[:end].strip()
+        if term and term[-1] in _AXES:
+            p[_AXES[term[-1]]] += sign * float(term[:-1])
+        else:
+            p += up * sign * float(term)
+        rest = body[end:]
+    return p
+
+
+@dataclass
+class Frame:
+    t: np.ndarray  # (3,)
+    r: np.ndarray  # (3, 3)
+
+    def inverse(self) -> "Frame":
+        return Frame(-(self.r.T @ self.t), self.r.T)
+
+    def __mul__(self, o: "Frame") -> "Frame":
+        return Frame(self.t + self.r @ o.t, self.r @ o.r)
+
+
+def _frame(d) -> Frame:
+    return Frame(np.asarray(d.get("t", [0, 0, 0]), float), rot_xyz_deg(d.get("r", [0, 0, 0])))
+
+
+class ObjectUse:
+    """The exported table: classes, uses, hand frames."""
+
+    def __init__(self, data: dict, path: str = "<memory>"):
+        if data.get("schema") != SCHEMA:
+            raise ObjectUseError(f"{path}: schema {data.get('schema')!r}, this reader knows {SCHEMA}")
+        self.path = path
+        self.data = data
+        self.classes = data.get("prop_class", {})
+        self.uses = data.get("use", {})
+        self.frames = data.get("hand_frame", {})
+
+    @classmethod
+    def load(cls, path: str | os.PathLike | None = None) -> "ObjectUse":
+        p = path or os.environ.get(ENV)
+        if not p:
+            raise ObjectUseError(f"no object-use export: set {ENV} to the file `bevyrrowind data export object-use` wrote")
+        return cls(tomllib.loads(Path(p).read_text(encoding="utf-8")), str(p))
+
+    def use(self, use_id: str) -> dict:
+        if use_id not in self.uses:
+            raise ObjectUseError(f"{self.path}: no use {use_id!r} (have {sorted(self.uses)})")
+        return self.uses[use_id]
+
+    def class_of(self, use_id: str) -> tuple[str, dict]:
+        cid = use_id.split(".", 1)[0]
+        if cid not in self.classes:
+            raise ObjectUseError(f"{self.path}: use {use_id!r}: no class {cid!r}")
+        return cid, self.classes[cid]
+
+    def up(self, cls: dict) -> np.ndarray:
+        return parse_axis(cls.get("up", "+y"))
+
+    def keypoint(self, cls: dict, ref: str, lo, hi) -> np.ndarray:
+        """A grip's `at`: a keypoint name of the class, an inline expression, or `[x, y, z]`."""
+        if isinstance(ref, list):
+            return np.asarray(ref, float)
+        k = cls.get("keypoints", {}).get(ref, ref)
+        if isinstance(k, list):
+            return np.asarray(k, float)
+        return resolve_expr(k, lo, hi, self.up(cls))
+
+    def grip(self, use_id: str, hand: str) -> dict:
+        grips = self.use(use_id).get("grips", {})
+        if hand not in grips:
+            raise ObjectUseError(f"{self.path}: use {use_id!r} has no grip {hand!r} (has {sorted(grips)})")
+        return grips[hand]
+
+    def palm(self, use_id: str, hand: str, lo, hi) -> Frame:
+        """The palm frame in the class frame on the box `lo`..`hi` (Scrib `UseGrip::palm_in_object`)."""
+        _, cls = self.class_of(use_id)
+        g = self.grip(use_id, hand)
+        at = self.keypoint(cls, g["at"], lo, hi)
+        pf = _frame(g.get("palm", {}))
+        return Frame(at + pf.t, pf.r)
+
+    def wrist(self, use_id: str, hand: str, lo, hi, family: str = "humanoid", side: str | None = None) -> Frame:
+        """The hand bone's frame (the wrist, where Kimodo's hand target goes) in the class frame: palm * (bone ->
+        palm)^-1, with the skeleton family's hand frame of `side` (`left` / `right`; default: the grip's hand)."""
+        hf = self.frames.get(family)
+        if hf is None:
+            raise ObjectUseError(f"{self.path}: no hand frame for skeleton family {family!r}")
+        side = side or hand
+        if side not in ("left", "right"):
+            raise ObjectUseError(f"use {use_id!r} grip {hand!r}: name the side (left / right) of a one-hand grip")
+        return self.palm(use_id, hand, lo, hi) * _frame(hf.get(side, {})).inverse()
+
+    def slide(self, use_id: str) -> np.ndarray:
+        """The prop's full slide in the class frame (zero when the use does not slide)."""
+        pm = self.use(use_id).get("prop_motion")
+        if isinstance(pm, dict) and "slide" in pm:
+            s = pm["slide"]
+            return parse_axis(s["axis"]) * float(s["distance"])
+        return np.zeros(3)
+
+
+def reference_mismatches(ou: ObjectUse, tol: float = 1e-4) -> list[str]:
+    """This reader's maths against the export's `[reference]` (keypoints and palm frames on one box)."""
+    ref = ou.data.get("reference")
+    if not ref:
+        return ["no [reference] section"]
+    lo, hi = ref["min"], ref["max"]
+    bad = []
+    for cid, kps in ref.get("keypoints", {}).items():
+        cls = ou.classes[cid]
+        for name, want in kps.items():
+            got = ou.keypoint(cls, name, lo, hi)
+            if np.abs(got - np.asarray(want)).max() > tol:
+                bad.append(f"keypoint {cid}.{name}: {got.round(4).tolist()} != {want}")
+    for uid, hands in ref.get("palms", {}).items():
+        for hand, want in hands.items():
+            f = ou.palm(uid, hand, lo, hi)
+            if np.abs(f.t - np.asarray(want["t"])).max() > tol or np.abs(f.r - quat_to_mat(want["q"])).max() > tol:
+                bad.append(f"palm {uid}.{hand}: t {f.t.round(4).tolist()} != {want['t']} or rotation differs")
+    return bad
