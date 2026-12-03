@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib B4 (owner 2026-11-12, again 2026-12-03): walk starts, stops and turns in place for the modern preset, Kimodo only,
+# constrained at both ends so they join on exact frames with no blend: a stop starts on a foot-down frame of the shipped
+# walk loop (hubs walk.down.left / walk.down.right, Scrib `loco.walk.cycle`) and ends on the stand.idle hub (every NPC's
+# idle); the start leaves the hub and ends on the loop's frame 0 (walk.down.right); turns in place go hub -> hub, the
+# end hub turned. Root: the walk's speed (1.62 m/s, the cut loop's) at the walking end, a smoothstep ramp between (the
+# profile); in place for turns. Ends snapped exact (snap.py). Picked by rule in Scrib (cook foot lock, then least skate,
+# then jerk), never by eye. Run with --hub-root "<scrib>/animation packs/generated", --out ".../starts1".
+
+[[activity]]
+id = "loco.walk.stop.left"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 2.4
+prompt = "A person walking forward at a normal pace slows down and comes to a stop in two steps, then stands relaxed with both feet planted and the arms at the sides."
+constraints.act = { start_pose = "hub:walk.down.left", end_pose = "hub:stand.idle", root = "profile:speed=1.62,decel=1.0,rest=1.2" }
+
+[[activity]]
+id = "loco.walk.stop.right"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 2.4
+prompt = "A person walking forward at a normal pace slows down and comes to a stop in two steps, then stands relaxed with both feet planted and the arms at the sides."
+constraints.act = { start_pose = "hub:walk.down.right", end_pose = "hub:stand.idle", root = "profile:speed=1.62,decel=1.0,rest=1.2" }
+
+[[activity]]
+id = "loco.walk.start"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 2.0
+prompt = "A person standing relaxed starts walking forward and reaches a normal walking pace."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:walk.down.right", root = "profile:hold=0.2,ramp=1.0,speed=1.62" }
+
+[[activity]]
+id = "loco.turn.left.90"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 1.6
+prompt = "A person standing relaxed turns ninety degrees to the left in place with small steps, then stands relaxed."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "turn:90" }
+
+[[activity]]
+id = "loco.turn.right.90"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 1.6
+prompt = "A person standing relaxed turns ninety degrees to the right in place with small steps, then stands relaxed."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "turn:-90" }
+
+[[activity]]
+id = "loco.turn.left.180"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 2.0
+prompt = "A person standing relaxed turns around to the left in place with small steps to face the opposite direction, then stands relaxed."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "turn:180" }
+
+[[activity]]
+id = "loco.turn.right.180"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 2.0
+prompt = "A person standing relaxed turns around to the right in place with small steps to face the opposite direction, then stands relaxed."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "turn:-180" }

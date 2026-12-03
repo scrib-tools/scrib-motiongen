@@ -93,3 +93,23 @@ body = "lie.bed"
 hands = { L = "empty", R = "empty" }
 source = "bed1/_kimodo/bed.lie.sleep/loop/bed.lie.sleep.loop.ground0.05.bvh"  # Hips 0.033 m at frame (0.12 asked), body axis -179 deg (head toward -Z), provisional: owner keep pending
 frame = 145
+
+# Scrib B4 (2026-12-03): the shipped walk loop's foot-down frames (Scrib `loco.walk.cycle` = take 05 below, loop-cut at
+# the cook to raw frames 20-48, one stride; `mw_bake` it `loco_transitions::walk_loop_join_frames`). A generated stop
+# starts on one of them and a start ends on the right one (the loop's frame 0), so both join the loop on an exact
+# frame. Moving poses: recipes give them a root profile at the walk's speed (1.62 m/s).
+[[hub]]
+id = "walk.down.left"
+family = "any"
+body = "walk.down.left"
+hands = { L = "empty", R = "empty" }
+source = "loco1/loco.walk.cycle.1/act/loco.walk.cycle.1.act.ground0.05.bvh"  # left foot down (cooked loop 0.433 s)
+frame = 33
+
+[[hub]]
+id = "walk.down.right"
+family = "any"
+body = "walk.down.right"
+hands = { L = "empty", R = "empty" }
+source = "loco1/loco.walk.cycle.1/act/loco.walk.cycle.1.act.ground0.05.bvh"  # right foot down = the cooked loop's frame 0
+frame = 20
