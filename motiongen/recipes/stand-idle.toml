@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Standing idle on the stand.idle hub (Scrib owner 2026-12-03, BG-192: every NPC idles on the pose every standing action
+# starts and ends on, so an action joins its idle with no stance change and no foot slide). Both ends on the hub, root
+# fixed: the take loops on itself. Run with --hub-root "<scrib>/animation packs/generated", --out ".../idle1". Picked by
+# rule in Scrib (gates, least skate, smallest hub error at both ends), never by eye.
+
+[[activity]]
+id = "stand.idle.loop"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 8.0
+prompt = "A person stands relaxed in place with both feet planted, arms resting at the sides, breathing calmly, with a slight natural sway of the upper body. The feet never move."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "fixed_xz" }
