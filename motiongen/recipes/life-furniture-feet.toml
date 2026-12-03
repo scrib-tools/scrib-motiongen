@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# BG-193 (Scrib, 2026-12-03): the MQ23 furniture stations (life-furniture-links.toml) again, on poses whose feet stay on
+# the stand.idle hub's stance (poses.toml "BG-193": `*.feet`). The standing key stands on the furniture pose's feet, so
+# enter and exit move the body over planted feet; Scrib's cook foot lock rejected every `*.auto` enter and exit (feet
+# slid 9-55 cm between the hubs). The loop is regenerated too: it starts where the new enter ends.
+
+[[pose_piece]]
+id = "lean.wall.enter.feet"
+keys = [
+  { pose = "pose:wall.stand.feet", name = "Start" },
+  { pose = "pose:wall.lean.feet", name = "Lean", tokens = [10, 14] },
+]
+
+furniture = "wall"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "lean.wall.loop.feet"
+keys = [
+  { pose = "pose:wall.lean.feet", name = "Start" },
+  { pose = "pose:wall.lean.feet", name = "Mid", tokens = 12 },
+  { pose = "pose:wall.lean.feet", name = "End", tokens = 14 },
+]
+
+furniture = "wall"
+
+[[pose_piece]]
+id = "lean.wall.exit.feet"
+keys = [
+  { pose = "pose:wall.lean.feet", name = "Start" },
+  { pose = "pose:wall.stand.feet", name = "Stand", tokens = [10, 14] },
+]
+
+furniture = "wall"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "lean.counter.enter.feet"
+keys = [
+  { pose = "pose:counter.stand.feet", name = "Start" },
+  { pose = "pose:counter.lean.feet", name = "Lean", tokens = [10, 14] },
+]
+params = { surface = 0.94, reach = 0.30 }
+furniture = "counter"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "lean.counter.loop.feet"
+keys = [
+  { pose = "pose:counter.lean.feet", name = "Start" },
+  { pose = "pose:counter.lean.feet", name = "Mid", tokens = 12 },
+  { pose = "pose:counter.lean.feet", name = "End", tokens = 14 },
+]
+params = { surface = 0.94, reach = 0.30 }
+furniture = "counter"
+
+[[pose_piece]]
+id = "lean.counter.exit.feet"
+keys = [
+  { pose = "pose:counter.lean.feet", name = "Start" },
+  { pose = "pose:counter.stand.feet", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.94, reach = 0.30 }
+furniture = "counter"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bench.front.b48.enter.feet"
+keys = [
+  { pose = "pose:bench.stand.feet", name = "Start" },
+  { pose = "pose:bench.sit.feet", name = "Sit", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+furniture = "bench"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bench.front.b48.loop.feet"
+keys = [
+  { pose = "pose:bench.sit.feet", name = "Start" },
+  { pose = "pose:bench.sit.feet", name = "Mid", tokens = 12 },
+  { pose = "pose:bench.sit.feet", name = "End", tokens = 14 },
+]
+params = { surface = 0.48 }
+furniture = "bench"
+
+[[pose_piece]]
+id = "seat.bench.front.b48.exit.feet"
+keys = [
+  { pose = "pose:bench.sit.feet", name = "Start" },
+  { pose = "pose:bench.stand.feet", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+furniture = "bench"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bed_edge.left.b52.enter.feet"
+keys = [
+  { pose = "pose:bed.stand.left.feet", name = "Start" },
+  { pose = "pose:bed.sit.edge.feet", name = "Sit", tokens = [10, 14] },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.bed_edge.left.b52.loop.feet"
+keys = [
+  { pose = "pose:bed.sit.edge.feet", name = "Start" },
+  { pose = "pose:bed.sit.edge.feet", name = "Mid", tokens = 12 },
+  { pose = "pose:bed.sit.edge.feet", name = "End", tokens = 14 },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+
+[[pose_piece]]
+id = "seat.bed_edge.left.b52.exit.feet"
+keys = [
+  { pose = "pose:bed.sit.edge.feet", name = "Start" },
+  { pose = "pose:bed.stand.left.feet", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.52 }
+furniture = "bed"
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+# The hand-fitted chairs and bed (chair-chain-links.toml front pieces, bed-chain-links.toml lie exit) on the same rule;
+# the chair and bed boxes as there.
+[[pose_piece]]
+id = "seat.chair.enter.front.b48.feet"
+keys = [
+  { pose = "pose:chair.stand.front.stance", name = "Start" },
+  { pose = "pose:chair.sit.stance", name = "Sit", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+solids = [{ min = [-0.25, 0.0, -0.25], max = [0.25, "surface", 0.25] }, { min = [-0.25, "surface", -0.25], max = [0.25, "surface+0.50", -0.12] }]
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "seat.chair.exit.front.b48.feet"
+keys = [
+  { pose = "pose:chair.sit.stance", name = "Start" },
+  { pose = "pose:chair.stand.front.stance", name = "Stand", tokens = [10, 14] },
+]
+params = { surface = 0.48 }
+solids = [{ min = [-0.25, 0.0, -0.25], max = [0.25, "surface", 0.25] }, { min = [-0.25, "surface", -0.25], max = [0.25, "surface+0.50", -0.12] }]
+variants = [{}, { tokens = [10] }, { tokens = [12] }, { tokens = [14] }]
+
+[[pose_piece]]
+id = "bed.lie.exit.left.k4.feet"
+keys = [
+  { pose = "pose:bed.lie", name = "Start" },
+  { pose = "pose:bed.sit.legsup", name = "LegsUp", tokens = [8, 12] },
+  { pose = "pose:bed.sit.edge.stance", name = "Sit", tokens = [8, 12] },
+  { pose = "pose:bed.stand.left.stance", name = "Stand", tokens = [8, 12] },
+]
+solids = [{ min = [-0.45, 0.0, -1.0], max = [0.45, 0.52, 1.0] }]
+variants = [{}, { tokens = [10, 10, 10] }, { tokens = [10, 12, 12] }, { tokens = [8, 12, 8] }]

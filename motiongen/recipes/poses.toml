@@ -193,3 +193,81 @@ furniture = "bench"
 at = "sit"
 contacts = { pelvis = "seat", foot_l = "floor", foot_r = "floor" }
 assert = { trunk_pitch_deg = [0, 25] }
+
+# --- BG-193 (Scrib, 2026-12-03): "feet stay on the hub stance". The furniture pose keeps both ankles in the stand.idle
+# hub's stance (`stance`), and the standing key stands on those feet (`at = "feet:<pose>"`), so an enter or exit piece
+# between them moves the body over planted feet and never slides one (the Scrib cook's foot lock rejects a piece whose
+# planted foot ends elsewhere: the MQ23 `*.auto` pieces slid 9-55 cm). The standing key is the hub, only placed: its
+# spot relative to the furniture is the slot's entry point (Bethesda marker entry points, UE smart-object entrances).
+
+[[pose]]
+id = "wall.lean.feet"
+from = "pose:wall.lean.auto"
+stance = "hub:stand.idle"
+# the hub stance has the right foot 4.6 cm behind the left (Guess bounds widened for it; the fit leaves the trunk at 12.06)
+assert = { trunk_pitch_deg = [4, 13], foot_l_forward = [0.05, 0.30], foot_r_forward = [0.05, 0.30] }
+
+[[pose]]
+id = "wall.stand.feet"
+from = "hub:stand.idle"
+at = "feet:wall.lean.feet"
+
+[[pose]]
+id = "counter.lean.feet"
+from = "pose:counter.lean.auto"
+params = { surface = 0.94, reach = 0.30 }
+stance = "hub:stand.idle"
+assert = { trunk_pitch_deg = [15, 40] }
+
+[[pose]]
+id = "counter.stand.feet"
+from = "hub:stand.idle"
+at = "feet:counter.lean.feet"
+
+[[pose]]
+id = "bench.sit.feet"
+from = "pose:bench.sit.auto"
+params = { surface = 0.48 }
+stance = "hub:stand.idle"
+assert = { trunk_pitch_deg = [0, 25] }
+
+[[pose]]
+id = "bench.stand.feet"
+from = "hub:stand.idle"
+at = "feet:bench.sit.feet"
+
+[[pose]]
+id = "bed.sit.edge.feet"
+from = "pose:bed.sit.edge.auto"
+params = { surface = 0.52 }
+stance = "hub:stand.idle"
+assert = { trunk_pitch_deg = [0, 15] }
+
+[[pose]]
+id = "bed.stand.left.feet"
+from = "hub:stand.idle"
+at = "feet:bed.sit.edge.feet"
+
+# BG-193: the hand-fitted chair and bed-edge poses on the same rule (chairchain front pieces, bedchain lie exit).
+
+[[pose]]
+id = "chair.sit.stance"
+from = "pose:chair.sit"
+params = { surface = 0.48 }
+stance = "hub:stand.idle"
+
+[[pose]]
+id = "chair.stand.front.stance"
+from = "hub:stand.idle"
+at = "feet:chair.sit.stance"
+
+[[pose]]
+id = "bed.sit.edge.stance"
+from = "pose:bed.sit.edge"
+params = { surface = 0.52 }
+stance = "hub:stand.idle"
+
+[[pose]]
+id = "bed.stand.left.stance"
+from = "hub:stand.idle"
+at = "feet:bed.sit.edge.stance"

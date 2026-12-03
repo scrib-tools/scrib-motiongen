@@ -48,7 +48,7 @@ from .hubs import HubError, default_hubs
 HERE = Path(__file__).resolve().parent
 DEFAULT_POSES = HERE / "recipes" / "poses.toml"
 
-POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes", "furniture", "contacts", "at"}
+POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes", "furniture", "contacts", "at", "stance"}
 # A parameter expression (MQ10a params): "<name>", "<name>+<m>" or "<name>-<m>", e.g. place.y = "surface+0.05".
 PARAM_EXPR_RE = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$")
 PLACE_KEYS = {"x", "z", "yaw", "y"}
@@ -74,6 +74,10 @@ BODY = (
 EXTRA_ASSERTS = {"lowest", "trunk_pitch_deg", "heading_deg"}
 # Bend hints for a fully straight limb (no bend plane): the direction the end joint should move, character frame.
 STRAIGHT_HINT = {"hand": (0.0, 0.0, 1.0), "foot": (0.0, 0.0, -1.0)}  # elbow bends back (hand forward), knee forward
+# BG-193 stance clearance search: step and reach (m) of the shared feet's move out of the furniture. Search
+# resolution, not a look value: the result is measured (`motiongen poses` prints the IK reach and asserts).
+CLEAR_STEP_M = 0.01
+CLEAR_MAX_M = 0.30
 SIDE_FALLBACK = 0.2  # hips this close to stacked (|horizontal forward| / |hip width|) -> feet heading (maths guard)
 
 
@@ -97,11 +101,12 @@ class PoseDef:
     params: dict = field(default_factory=dict, hash=False)  # name -> default (m); numbers above may be expressions
     furniture: str = ""  # MQ22: fit to this furniture (recipes/furniture.toml)
     contacts: dict = field(default_factory=dict, hash=False)  # body group -> solid name | "floor"
-    at: str = ""  # MQ22: the furniture spot the pose starts at
+    at: str = ""  # MQ22: the furniture spot the pose starts at; "feet:<pose ref>" = on that pose's feet (BG-193)
+    stance: str = ""  # BG-193: "hub:<id>" | "pose:<id>": the feet keep that pose's stance (see PoseBook.build)
 
     def pushed(self) -> bool:
-        """True when the pose changes the body (joints, IK or a fit), not only its placement."""
-        return bool(self.joints or self.ik or self.furniture)
+        """True when the pose changes the body (joints, IK, a stance or a fit), not only its placement."""
+        return bool(self.joints or self.ik or self.furniture or self.stance)
 
 
 def _num(v) -> bool:
@@ -212,13 +217,16 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
                 isinstance(k, str) and isinstance(v, str) for k, v in contacts.items()):
             raise PoseError(f"{where}: furniture = \"<id>\" and contacts = {{ <body group> = \"<solid>\" | \"floor\" }}")
         at = t.get("at", "")
-        if not isinstance(at, str) or (at and not furniture):
-            raise PoseError(f"{where}: at = \"<spot>\" names a spot of the pose's furniture")
+        if not isinstance(at, str) or (at and not furniture and not at.startswith("feet:")):
+            raise PoseError(f"{where}: at = \"<spot>\" names a spot of the pose's furniture (or \"feet:<pose>\")")
+        stance = t.get("stance", "")
+        if not isinstance(stance, str) or (stance and not stance.startswith(("hub:", "pose:"))):
+            raise PoseError(f"{where}: stance = {stance!r}: expected 'hub:<id>' or 'pose:<id>'")
         if contacts and not furniture:
             raise PoseError(f"{where}: contacts need a furniture (use furniture = \"none\" for the floor alone)")
         out[pid] = PoseDef(pid, s, dict(place), tuple(jl), {e: dict(v) for e, v in ik.items()},
                            {k: (v[0], v[1]) for k, v in asserts.items()}, src, {k: float(v) for k, v in params.items()},
-                           furniture, dict(contacts), at)
+                           furniture, dict(contacts), at, stance)
     for p in out.values():  # pose -> pose references exist and never loop
         seen, cur = [p.id], p
         while cur.src.startswith("pose:"):
@@ -303,6 +311,12 @@ def heading(local: np.ndarray, root: np.ndarray, pos: np.ndarray | None = None) 
     if np.linalg.norm(f) < SIDE_FALLBACK * np.linalg.norm(lat):
         f = p[_ix("LeftToeBase")] + p[_ix("RightToeBase")] - p[_ix("LeftFoot")] - p[_ix("RightFoot")]
     return math.atan2(f[0], f[2])
+
+
+def ankle_mean(local: np.ndarray, root: np.ndarray) -> np.ndarray:
+    """XZ (m) of the midpoint between the two ankles."""
+    p = positions(local, root)
+    return 0.5 * (p[_ix("LeftFoot")] + p[_ix("RightFoot")])[[0, 2]]
 
 
 def to_world(local_pt, pelvis_xz, head: float) -> np.ndarray:
@@ -493,6 +507,63 @@ class PoseBook:
             return self._path(self.hubs[d.src[4:]].source)
         return self._path(d.src[5:].rpartition("#")[0])
 
+    def _stance(self, local: np.ndarray, root: np.ndarray, src: str, key: str,
+                solids: dict) -> tuple[np.ndarray, dict]:
+        """BG-193 "feet stay on the hub stance": IK each foot so the two ankles sit as they do in `src` (their offsets
+        from their mean, in its heading frame) about this pose's own ankle mean and heading, at this pose's ankle
+        heights. A standing pose placed `at = "feet:<this pose>"` then has both feet where this one has them, so a
+        piece between the two never slides a foot (the cook's foot lock rejects a piece whose planted foot ends
+        elsewhere). When the standing pose would stand in the furniture (`solids`: this pose's, else its chain's), the
+        shared feet move along the heading, the smaller way, until it clears (the counter lean's feet are under the
+        top's edge)."""
+        try:
+            sl, sr, _, _ = self.frame(src)
+        except PoseError as e:
+            raise PoseError(f"pose '{key}': stance = '{src}': {e}") from e
+        sp, sh = positions(sl, sr), heading(sl, sr)
+        mean = 0.5 * (sp[_ix("LeftFoot")] + sp[_ix("RightFoot")])
+        off = {e: to_char(sp[_ix(IK_CHAINS[e][2])], (mean[0], mean[2]), sh) for e in ("foot_l", "foot_r")}
+        p, h = positions(local, root), heading(local, root)
+        m = ankle_mean(local, root)
+        m = self._clear(sl, sr, h, m, solids)
+        out = {}
+        for eff, o in off.items():
+            target = to_world((o[0], 0.0, o[2]), m, h)
+            target[1] = p[_ix(IK_CHAINS[eff][2])][1]
+            hint = soma.rot_y(h) @ np.array(STRAIGHT_HINT["foot"])
+            local, out[eff] = two_bone_ik(local, root, IK_CHAINS[eff], target, hint)
+        return local, out
+
+    def _clear(self, sl: np.ndarray, sr: np.ndarray, h: float, m: np.ndarray, solids: dict) -> np.ndarray:
+        """The ankle mean nearest `m` along heading `h` (steps of CLEAR_STEP_M, both ways, up to CLEAR_MAX_M) where the
+        standing pose (sl, sr) placed on it, facing `h`, has no capsule in `solids`."""
+        if not solids:
+            return m
+        body = fitmod.default_body()
+        sl, sr = place(sl, sr, {"yaw": math.degrees(h)})
+        base = ankle_mean(sl, sr)
+        fwd = np.array([math.sin(h), math.cos(h)])
+
+        def pen(at: np.ndarray) -> float:
+            r = sr.copy()
+            r[[0, 2]] += at - base
+            pts, rad, _ = fitmod.samples(positions(sl, r), soma.globals_from_locals(sl[None])[0], body)
+            return max(float(np.max(rad - fitmod.sd_solid(pts, b))) for b in solids.values())
+
+        for k in range(round(CLEAR_MAX_M / CLEAR_STEP_M) + 1):
+            for sign in (-1.0, 1.0):
+                at = m + sign * k * CLEAR_STEP_M * fwd
+                if pen(at) <= 0.0:
+                    return at
+        return m
+
+    def _chain_solids(self, d: PoseDef, prm: dict, key: str) -> dict:
+        """The furniture boxes of this pose, else of the nearest pose up its `from` chain ({} when none)."""
+        cur = d
+        while not cur.furniture and cur.src.startswith("pose:"):
+            cur = self.poses[split_ref(cur.src[5:])[0]]
+        return self._solids(cur.furniture, prm, key) if cur.furniture else {}
+
     def build(self, ref: str) -> BuiltPose:
         """Build `<pose id>[@name=<m>,...]`: parameters override the pose's defaults (and pass down a pose chain)."""
         pid, over = split_ref(ref)
@@ -517,10 +588,13 @@ class PoseBook:
         except PoseError as e:
             raise PoseError(f"pose '{key}': {e}") from e
         solids = {}
+        on_feet = d.at.startswith("feet:")
         if d.furniture:
             solids = self._solids(d.furniture, prm, key)
             first = next(iter(d.contacts.values()), None)
-            if d.at:
+            if on_feet:
+                pass  # placed below, on the other pose's feet
+            elif d.at:
                 fur = fitmod.default_furniture().get(d.furniture)
                 if fur is None or d.at not in fur.spots:
                     raise PoseError(f"pose '{key}': furniture '{d.furniture}' has no spot '{d.at}' "
@@ -532,6 +606,16 @@ class PoseBook:
                 lo, hi = solids[first]
                 pl.setdefault("x", float(lo[0] + hi[0]) / 2)
                 pl.setdefault("z", float(lo[2] + hi[2]) / 2)
+        if on_feet:  # BG-193: stand where that pose's feet are, facing its way (its feet never slide between the two)
+            try:
+                other = self.build(d.at[5:])
+            except PoseError as e:
+                raise PoseError(f"pose '{key}': at = '{d.at}': {e}") from e
+            pl.setdefault("yaw", math.degrees(heading(other.local, other.root)))
+            local, root = place(local, root, {"yaw": pl["yaw"]})
+            shift = ankle_mean(other.local, other.root) - ankle_mean(local, root)
+            pl.setdefault("x", float(root[0] + shift[0]))
+            pl.setdefault("z", float(root[2] + shift[1]))
         local, root = place(local, root, pl)
         local = apply_joints(local, d.joints)
         ik = {}
@@ -550,8 +634,11 @@ class PoseBook:
                 local, root, report = fitmod.fit(local, root, solids, d.contacts, asserts, measure)
             except fitmod.FitError as e:
                 raise PoseError(f"pose '{key}': {e}") from e
+        if d.stance:
+            local, stance_ik = self._stance(local, root, d.stance, key, solids or self._chain_solids(d, prm, key))
+            ik.update(stance_ik)
         values = measure(local, root)
-        kept = not (d.joints or d.ik) and (report is None or report.unchanged)  # placed and a no-op fit: still the hub
+        kept = not (d.joints or d.ik or d.stance) and (report is None or report.unchanged)  # placed and a no-op fit: still the hub
         b = BuiltPose(key, local, root, source, hub if kept else None, ik, values, check_asserts(values, asserts),
                       report)
         self._built[key] = b
