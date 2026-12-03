@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# BG-201 (Scrib, 2026-12-03): the four furniture hold loops again, with Kimodo. The MotionBricks loops of
+# life-furniture-feet.toml jitter (jerk p99 152-279 vs 64-97 for the Kimodo stand idle; owner: "people move a bit, not
+# this much"). Long ambient loops are Kimodo's (Scrib motion-quality.md decision 3). Both ends are pinned to the same
+# key pose the MotionBricks enter ends on and the exit starts on (`pose:<id>`, recipes/poses.toml), root fixed, so the
+# take loops on itself and joins its enter and exit on the same frame. Run with --hub-root "<scrib>/animation
+# packs/generated", --out ".../holds1". Picked by rule in Scrib (passes the cook's foot lock, then least jerk, then
+# least pose error at the ends), never by eye.
+
+[[activity]]
+id = "lean.wall.hold"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 8.0
+prompt = "A person leans back against a wall with the shoulders and back resting on it, relaxed, arms hanging loosely, breathing calmly, with small natural shifts of weight. The feet stay planted."
+constraints.act = { start_pose = "pose:wall.lean.feet", end_pose = "pose:wall.lean.feet", root = "fixed_xz" }
+
+[[activity]]
+id = "lean.counter.hold"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 8.0
+prompt = "A person leans forward on a bar counter with both forearms resting on it, relaxed, breathing calmly, with small natural shifts of weight. The feet stay planted."
+# Kimodo has no counter: with only its ends pinned the forearms sank 14-27 cm into it mid-take (Scrib reach test), and
+# hand keys were not followed (10-24 cm off, worse with more constraint guidance). The lean pose is keyed again at mid-take (4 s; keyed every 2 s, the wrists popped at each key: jerk p99 125-305).
+constraints.act = { start_pose = "pose:counter.lean.feet", end_pose = "pose:counter.lean.feet", root = "fixed_xz", pose_keys = [2.0, 4.0, 6.0] }
+
+[[activity]]
+id = "seat.bench.hold"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 8.0
+prompt = "A person sits on a bench, relaxed, hands resting on the thighs, breathing calmly, with small natural shifts of the upper body. The feet stay planted on the floor."
+constraints.act = { start_pose = "pose:bench.sit.feet", end_pose = "pose:bench.sit.feet", root = "fixed_xz" }
+
+[[activity]]
+id = "seat.bed_edge.hold"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 8
+duration = 8.0
+prompt = "A person sits on the edge of a bed, relaxed, hands resting on the thighs, breathing calmly, with small natural shifts of the upper body. The feet stay planted on the floor."
+constraints.act = { start_pose = "pose:bed.sit.edge.feet", end_pose = "pose:bed.sit.edge.feet", root = "fixed_xz" }

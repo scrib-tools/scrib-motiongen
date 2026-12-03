@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import TOOL_VERSION
 from .hubs import HubError
-from .recipe import Job, RecipeError, job_hubs, load_bands, load_recipes, plan, plan_line
+from .recipe import Job, RecipeError, load_bands, load_recipes, materialize_pose_ends, plan, plan_line
 from .triage import ROUND1_SEEDS, load_status, skip_failing
 
 HERE = Path(__file__).resolve().parent
@@ -64,8 +64,16 @@ def _cfg_prov(job: Job, worker) -> dict:
 
 def _hub_prov(job: Job) -> dict:
     """`from_hub` / `to_hub` (AN43 piece metadata) when the phase has a start_pose / end_pose; nothing otherwise."""
-    a, b = job_hubs(job.constraints)
-    return {k: v for k, v in (("from_hub", a), ("to_hub", b)) if v}
+    out = {}
+    for (hk, ck), key in ((("from_hub", "from_clip"), "start_pose"), (("to_hub", "to_clip"), "end_pose")):
+        e = job.constraints.get(key)
+        if not e:
+            continue
+        if str(e["hub"]).startswith("pose:"):  # a key pose (BG-201): its written frame, as a clip end for hubcheck
+            out[ck] = {"path": e["source"], "frame": int(e["source_frame"]), "pose": e["hub"][len("pose:"):]}
+        else:
+            out[hk] = e["hub"]
+    return out
 
 
 def _write_prov(path: Path, job: Job, n: int, worker, args, bands, metrics: dict, timings: dict) -> None:
@@ -135,6 +143,11 @@ def run_jobs(jobs: list[Job], worker, args, bands, out: Path, log_path: Path | N
         tm = {k: round(v, 3) for k, v in tm.items()}
         for n, m in zip(job.variants, metrics):
             _write_prov(job.outputs(out, n)[1], job, n, worker, args, bands, m, tm)
+        if "start_pose" in job.constraints or "end_pose" in job.constraints:  # pinned ends are exact (snap.py)
+            from .snap import snap_take
+
+            for bvh in bvhs:
+                snap_take(bvh, Path(args.hub_root or args.out))
         rec = {
             "ts": dt.datetime.now().isoformat(timespec="seconds"),
             "job": job.key,
@@ -189,6 +202,8 @@ def cmd_run(args) -> int:
     if not todo:
         return 0
     out.mkdir(parents=True, exist_ok=True)
+    for p in materialize_pose_ends(todo, Path(args.hub_root or args.out), out):
+        print(f"[motiongen] key pose written: {p}")
     t_start = time.perf_counter()
     worker = _make_worker(args)
     warm = worker.warm_embeddings([j.prompt for j in todo])
@@ -348,6 +363,9 @@ def main(argv=None) -> int:
     from .hubcheck import add_parser as add_hubcheck
 
     add_hubcheck(sub)
+    from .snap import add_parser as add_snap
+
+    add_snap(sub)
     from .link_worker import add_parser as add_link
 
     add_link(sub)

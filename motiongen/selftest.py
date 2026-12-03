@@ -107,6 +107,10 @@ constraints.hold = { start_pose = "hub:sit.chair+R:cup", end_pose = "hub:sit.cha
 POSE_BAD = {
     "unknown hub id": ('{ start_pose = "hub:kneel" }', "no hub 'kneel'", ".constraints.loop.start_pose"),
     "pose without hub: prefix": ('{ end_pose = "stand.idle" }', "expected 'hub:<id>'", ".constraints.loop.end_pose"),
+    "unknown key pose": ('{ start_pose = "pose:no.such.pose" }', "no pose 'no.such.pose'", ".constraints.loop.start_pose"),
+    "key pose without its parameter": ('{ end_pose = "pose:wall.lean.feet@surface=0.5" }', "has no parameters ['surface']",
+                                       ".constraints.loop.end_pose"),
+    "turn of zero degrees": ('{ root = "turn:0" }', "0 < |degrees| <= 180", ".constraints.loop.root"),
     "pose_frames without a pose": ('{ pose_frames = 2 }', "needs start_pose or end_pose", ".constraints.loop.pose_frames"),
     "pose_frames over budget": ('{ start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", pose_frames = 10 }', "20 held pose frames",
                                 ".constraints.loop.pose_frames"),

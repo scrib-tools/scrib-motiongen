@@ -25,7 +25,7 @@ MAX_KEYFRAMES = 19  # Kimodo: fewer than 20 constrained frames per constraint ty
 DEFAULT_KEY_SPACING_S = 0.5
 
 ACTIVITY_KEYS = {"id", "point", "props", "phases", "variants", "duration", "prompt", "constraints", "notes", "seed", "cfg_weight"}
-PHASE_CONSTRAINT_KEYS = {"pelvis_height", "root", "hand_l", "hand_r", "start_pose", "end_pose", "pose_frames", "keys"}
+PHASE_CONSTRAINT_KEYS = {"pelvis_height", "root", "hand_l", "hand_r", "start_pose", "end_pose", "pose_frames", "keys", "pose_keys"}
 HEIGHT_TABLE_KEYS = {"height", "at"}
 HAND_KEYS = {"height", "forward", "side", "at"}
 ID_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*$")
@@ -106,7 +106,8 @@ class HandSpec:
 @dataclass
 class PhaseConstraints:
     pelvis_height: list[HeightSpec] | None = None  # one or more keyframe groups, each with its own height
-    # "fixed" | "fixed_xz" | "path:x,z;x,z" | "path:x,z@t;x,z@t" (t in seconds) |
+    # "fixed" | "fixed_xz" | "turn:<deg>" (in place, heading keyed at the end, + = left) |
+    # "path:x,z;x,z" | "path:x,z@t;x,z@t" (t in seconds) |
     # "profile:hold=0.5,ramp=1.5,speed=1.6,decel=0.9,rest=0.8,turn=90": a dense root path, one key per frame, from a
     # speed profile over the phase: hold (still) -> ramp (smoothstep 0 -> speed) -> steady (fills the rest of the
     # duration) -> decel (smoothstep speed -> 0) -> rest (still). Segments in seconds (default 0), speed in m/s
@@ -120,6 +121,9 @@ class PhaseConstraints:
     start_pose: Hub | None = None
     end_pose: Hub | None = None
     pose_frames: int = 1
+    # Scrib BG-201: seconds inside the phase where the start pose is keyed again (a hold on furniture Kimodo cannot
+    # see: the counter lean's forearms sank 14-27 cm with only its ends pinned, hand keys were not followed).
+    pose_keys: list[float] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return (self.pelvis_height is None and self.root is None and not self.hands
@@ -171,9 +175,27 @@ def _at_value(src: str, where: str, v: Any) -> Any:
 
 
 def _hub_ref(src: str, where: str, v: Any, hubs) -> Hub:
-    """`"hub:<id>"` -> the Hub from hubs.toml (`hubs` = None loads the default table on first use)."""
+    """`"hub:<id>"` -> the Hub from hubs.toml (`hubs` = None loads the default table on first use).
+
+    `"pose:<id>[@name=<m>,...]"` (Scrib BG-201) -> a key pose of recipes/poses.toml (a furniture pose, MQ22): a Hub
+    with id `pose:<ref>`, family "pose" and no source yet; `materialize_pose_ends` builds the pose at run time (it
+    needs --hub-root) and writes it as a one-frame BVH, which then serves exactly as a hub's source frame."""
+    if isinstance(v, str) and v.startswith("pose:"):
+        from .poses import PoseError, default_poses, split_ref
+
+        try:
+            pid, over = split_ref(v[len("pose:"):])
+            known = default_poses()
+        except PoseError as e:
+            raise _err(src, where, str(e)) from e
+        if pid not in known:
+            raise _err(src, where, f"no pose '{pid}' in recipes/poses.toml")
+        if set(over) - set(known[pid].params):
+            raise _err(src, where, f"pose '{pid}' has no parameters {sorted(set(over) - set(known[pid].params))} "
+                                   f"(has {sorted(known[pid].params)})")
+        return Hub(id=v.strip(), family="pose", body="", hands={}, source="", frame=0, file="poses.toml")
     if not isinstance(v, str) or not v.startswith("hub:"):
-        raise _err(src, where, f"{v!r}: expected 'hub:<id>' (a hub of recipes/hubs.toml)")
+        raise _err(src, where, f"{v!r}: expected 'hub:<id>' (a hub of recipes/hubs.toml) or 'pose:<id>' (recipes/poses.toml)")
     try:
         table = default_hubs() if hubs is None else hubs
     except HubError as e:
@@ -200,6 +222,13 @@ def _parse_phase_constraints(src: str, where: str, t: Any, hubs=None) -> PhaseCo
         if not isinstance(n, int) or isinstance(n, bool) or n < 1:
             raise _err(src, f"{where}.pose_frames", "must be an integer >= 1 (frames the hub pose is held)")
         pc.pose_frames = n
+    if "pose_keys" in t:
+        v = t["pose_keys"]
+        if pc.start_pose is None:
+            raise _err(src, f"{where}.pose_keys", "needs start_pose (the pose it keys again)")
+        if not isinstance(v, list) or not v or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in v):
+            raise _err(src, f"{where}.pose_keys", "must be a list of seconds > 0 inside the phase")
+        pc.pose_keys = [float(x) for x in v]
     if "keys" in t:
         k = t["keys"]
         if not isinstance(k, (int, float)) or isinstance(k, bool) or k <= 0:
@@ -228,6 +257,9 @@ def _parse_phase_constraints(src: str, where: str, t: Any, hubs=None) -> PhaseCo
         r = t["root"]
         if r in ("fixed", "fixed_xz"):
             pc.root = r
+        elif isinstance(r, str) and r.startswith("turn:"):
+            _parse_turn(src, f"{where}.root", r)
+            pc.root = r
         elif isinstance(r, str) and r.startswith("path:"):
             _parse_path(src, f"{where}.root", r)
             pc.root = r
@@ -235,7 +267,7 @@ def _parse_phase_constraints(src: str, where: str, t: Any, hubs=None) -> PhaseCo
             _parse_profile(src, f"{where}.root", r)
             pc.root = r
         else:
-            raise _err(src, f"{where}.root", f"{r!r}: expected 'fixed', 'fixed_xz', 'path:x,z;x,z;...' or 'profile:speed=...'")
+            raise _err(src, f"{where}.root", f"{r!r}: expected 'fixed', 'fixed_xz', 'turn:<deg>', 'path:x,z;x,z;...' or 'profile:speed=...'")
     for side in ("l", "r"):
         key = f"hand_{side}"
         if key not in t:
@@ -286,6 +318,18 @@ def _parse_path(src: str, where: str, r: str) -> list[tuple[float, float, float 
     if all(timed) and any(b[2] <= a[2] for a, b in zip(pts, pts[1:])):
         raise _err(src, where, "path times must increase")
     return pts
+
+
+def _parse_turn(src: str, where: str, r: str) -> float:
+    """`"turn:<deg>"` (Scrib B4 turns in place): root XZ fixed at the origin, the facing turned by <deg> (+ = left,
+    toward +X as the profile's `turn`) at the last frame. Returns the degrees."""
+    try:
+        deg = float(r[len("turn:"):])
+    except ValueError:
+        deg = float("nan")
+    if not math.isfinite(deg) or deg == 0 or abs(deg) > 180:
+        raise _err(src, where, f"{r!r}: expected 'turn:<degrees>' with 0 < |degrees| <= 180 (+ = left)")
+    return deg
 
 
 def _parse_profile(src: str, where: str, r: str) -> dict[str, float]:
@@ -612,6 +656,10 @@ def resolve_constraints(pc: PhaseConstraints, band: Band, bands: Bands, scale: f
         frames = _frames("all", num_frames, pc.keys)
         if pc.root in ("fixed", "fixed_xz"):
             out["root"] = {"type": pc.root, "frames": frames, "points": [[0.0, 0.0]] * len(frames)}
+        elif pc.root.startswith("turn:"):  # in place, the heading keyed at the last frame (an end_pose turns with it)
+            th = math.radians(_parse_turn(where, "root", pc.root))
+            out["root"] = {"type": "fixed_xz", "frames": frames, "points": [[0.0, 0.0]] * len(frames),
+                           "heading": {"frames": [num_frames - 1], "cos_sin": [[round(math.cos(th), 6), round(math.sin(th), 6)]]}}
         elif pc.root.startswith("profile:"):
             prof = _parse_profile(where, "root", pc.root)
             out["root"] = resolve_profile(prof, duration_s if duration_s is not None else num_frames / KIMODO_FPS,
@@ -678,8 +726,39 @@ def _resolve_poses(pc: PhaseConstraints, out: dict, num_frames: int, where: str)
         out[key] = {"hub": hub.id, "family": hub.family, "source": hub.source, "source_frame": hub.frame,
                     "frames": frames, "root_xz": xz, "heading_cos_sin": heading}
         used |= set(frames)
+    if pc.pose_keys and "start_pose" in out:
+        frames = sorted({min(last - 1, max(1, round(t * KIMODO_FPS))) for t in pc.pose_keys} - used)
+        r_xz = [_path_at(r["frames"], r["points"], f) if r and r["type"] == "path" else [0.0, 0.0] for f in frames]
+        out["mid_pose"] = {**out["start_pose"], "frames": frames, "root_xz": r_xz}
+        used |= set(frames)
     if used and len(used | hand_frames) > MAX_KEYFRAMES:  # hands and poses share Kimodo's joint-position keys
         raise RecipeError(f"{where}: hub pose + hand keys use {len(used | hand_frames)} frames, Kimodo handles < 20")
+
+
+def materialize_pose_ends(jobs: list, hub_root: Path, out: Path) -> list[Path]:
+    """Every `pose:` start_pose / end_pose of these jobs -> built (poses.PoseBook on `hub_root`) and written once as a
+    one-frame SOMA-77 BVH under `<out>/_poses/`, its path set as the entry's `source` (frame 0): the Kimodo constraint
+    and hubcheck then read it like a hub's frame. Returns the files written."""
+    from . import soma
+    from .poses import PoseBook
+
+    book, done = None, {}
+    for j in jobs:
+        for key in ("start_pose", "end_pose", "mid_pose"):
+            e = j.constraints.get(key)
+            if not e or not str(e.get("hub", "")).startswith("pose:") or e.get("source"):
+                continue
+            ref = e["hub"][len("pose:"):]
+            if ref not in done:
+                book = book or PoseBook(hub_root)
+                b = book.build(ref)
+                safe = re.sub(r"[^A-Za-z0-9._=-]", "_", ref)
+                path = (Path(out) / "_poses" / f"{safe}.bvh").resolve()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(soma.bvh_text(b.local[None], b.root[None], float(KIMODO_FPS)), encoding="utf-8")
+                done[ref] = path
+            e["source"], e["source_frame"] = str(done[ref]), 0
+    return sorted(set(done.values()))
 
 
 def job_hubs(constraints: dict) -> tuple[str | None, str | None]:
