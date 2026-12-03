@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib AN27 / IN9b2 (2026-12-03): chair pull-out and push-in from BEHIND the backrest (seat frame z -0.85, facing +Z),
+# in place (walkers take no clip root motion). Kimodo pinned on key poses whose hands are on the game's grips
+# (recipes/poses.toml "Chair pull-out / push-in", grip IK through SCRIB_OBJECT_USE): the grip (held 0.9-1.0 s), half
+# way (1.45 s) and the end of the slide (1.9 s), so the hands follow the game's linear slide from the first contact
+# (1.0 s) to the release (1.9 s). The first batch keyed only the hands and missed by 0.23-0.60 m. Run with
+#   SCRIB_OBJECT_USE="<scrib>/animation packs/object-use.toml" --hub-root "<scrib>/animation packs/generated"
+#   --out "<scrib>/animation packs/generated/use2"
+# Marks (Scrib `sources.ron` slot events): attach, contact.left, contact.right at 1.0 s, release at 1.9 s.
+
+[[activity]]
+id = "use.pull_out.chair"
+point = "ground"
+props = ["chair"]
+phases = ["act"]
+variants = 8
+duration = 3.0
+prompt = "A person standing behind a chair leans forward, takes the top of its backrest in both hands and pulls the chair back toward themselves, then lets go and stands upright. The feet stay planted."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "fixed_xz", pose_keys = [{ pose = "pose:chair.pull.grip", at = [0.9, 1.0] }, { pose = "pose:chair.pull.half", at = [1.45] }, { pose = "pose:chair.pull.done", at = [1.9] }] }
+
+[[activity]]
+id = "use.push_in.chair"
+point = "ground"
+props = ["chair"]
+phases = ["act"]
+variants = 8
+duration = 3.0
+prompt = "A person standing behind a chair takes the top of its backrest in both hands and pushes the chair forward away from themselves, then lets go and stands upright. The feet stay planted."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "hub:stand.idle", root = "fixed_xz", pose_keys = [{ pose = "pose:chair.push.grip", at = [0.9, 1.0] }, { pose = "pose:chair.push.half", at = [1.45] }, { pose = "pose:chair.push.done", at = [1.9] }] }

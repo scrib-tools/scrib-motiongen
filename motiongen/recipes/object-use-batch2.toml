@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib AN27 / AN29 second batch (2026-12-03, OU5 `level-object-use`): use clips pinned on key poses whose hands are on
+# the game's grips (recipes/poses.toml "Scrib OU5", grip IK through the game's object-use export, SCRIB_OBJECT_USE).
+# The first batch (object-use-batch1.toml) keyed only the hands and Kimodo ignored them (0.14-0.60 m off); pinning the
+# whole body on the key pose (`start_pose` / `end_pose` / `pose_keys`, the BG-201 pattern) holds the hand there. Every
+# clip is in place (the walker host drives the playhead; root motion is dropped). Run with
+#   SCRIB_OBJECT_USE="<scrib>/animation packs/object-use.toml" --hub-root "<scrib>/animation packs/generated"
+#   --out "<scrib>/animation packs/generated/use2"
+# Picked by rule in Scrib (evals/use2/pick.py: ungated, wrist error to the key poses, foot skate, jerk p99), never by
+# eye. Marks (attach, release, tilt) are the key times below, authored on the Scrib slot (`sources.ron` `events`).
+
+# --- Carries (AN29): upper-body hold loops over locomotion, looped whole; both ends and mid-take on the carry pose.
+
+[[activity]]
+id = "use.carry.cup"
+point = "ground"
+props = ["cup"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a cup upright in the right hand in front of the belly, the forearm level, the left arm hanging loosely, breathing calmly."
+constraints.act = { start_pose = "pose:carry.cup", end_pose = "pose:carry.cup", root = "fixed_xz", pose_keys = [2.0] }
+
+[[activity]]
+id = "use.carry.bottle"
+point = "ground"
+props = ["bottle"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a bottle in the right hand in front of the hip, the left arm hanging loosely, breathing calmly."
+constraints.act = { start_pose = "pose:carry.bottle", end_pose = "pose:carry.bottle", root = "fixed_xz", pose_keys = [2.0] }
+
+[[activity]]
+id = "use.carry.book"
+point = "ground"
+props = ["book"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a closed book in the right hand down at the side, the arm hanging loosely, breathing calmly."
+constraints.act = { start_pose = "pose:carry.book", end_pose = "pose:carry.book", root = "fixed_xz", pose_keys = [2.0] }
+
+[[activity]]
+id = "use.carry.hammer"
+point = "ground"
+props = ["hammer"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding a hammer by its handle in the right hand down at the side, the arm hanging loosely, breathing calmly."
+constraints.act = { start_pose = "pose:carry.hammer", end_pose = "pose:carry.hammer", root = "fixed_xz", pose_keys = [2.0] }
+
+[[activity]]
+id = "use.carry.bucket"
+point = "ground"
+props = ["bucket"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands holding a heavy bucket by its handle in the right hand down at the side, the arm straight, the shoulder pulled down a little by the weight, breathing calmly."
+constraints.act = { start_pose = "pose:carry.bucket", end_pose = "pose:carry.bucket", root = "fixed_xz", pose_keys = [2.0] }
+
+[[activity]]
+id = "use.carry.broom"
+point = "ground"
+props = ["broom"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands relaxed holding an upright broom by its handle in the right hand beside the body, the elbow bent, breathing calmly."
+constraints.act = { start_pose = "pose:carry.broom", end_pose = "pose:carry.broom", root = "fixed_xz", pose_keys = [2.0] }
+
+[[activity]]
+id = "use.carry.stool"
+point = "ground"
+props = ["stool"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person stands holding a small wooden stool in front of the belly with both hands on the edges of its seat, breathing calmly."
+constraints.act = { start_pose = "pose:carry.stool", end_pose = "pose:carry.stool", root = "fixed_xz", pose_keys = [2.0] }
+
+# --- The cup on a table (AN27, OU5): pick up (stand idle -> grasp on the table -> carry), put down (carry -> grasp ->
+# stand idle), drink (carry -> cup at the mouth, held -> carry). The table (furniture.toml `table`, top 0.80 m) stands
+# 0.20 m in front of the pelvis; the cup 0.12 m in from its edge, before the right hand. Marks: pick-up `attach` at
+# 1.3 s, put-down `release` at 1.5 s, drink window `tilt` 1.4-2.6 s.
+
+[[activity]]
+id = "use.pick_up.cup"
+point = "ground"
+props = ["cup", "table"]
+phases = ["act"]
+variants = 8
+duration = 3.0
+prompt = "A person standing at a table leans forward, picks up a cup from the table with the right hand, straightens up and holds the cup in front of the belly. The feet stay planted."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "pose:carry.cup", root = "fixed_xz", pose_keys = [{ pose = "pose:cup.table.grasp", at = [1.2, 1.4] }] }
+
+[[activity]]
+id = "use.put_down.cup"
+point = "ground"
+props = ["cup", "table"]
+phases = ["act"]
+variants = 8
+duration = 3.0
+prompt = "A person standing at a table holding a cup in the right hand leans forward, puts the cup down on the table, lets go, straightens up and stands relaxed. The feet stay planted."
+constraints.act = { start_pose = "pose:carry.cup", end_pose = "hub:stand.idle", root = "fixed_xz", pose_keys = [{ pose = "pose:cup.table.grasp", at = [1.4, 1.6] }] }
+
+[[activity]]
+id = "use.drink.cup"
+point = "ground"
+props = ["cup"]
+phases = ["act"]
+variants = 8
+duration = 4.0
+prompt = "A person standing holds a cup in the right hand, raises it to the mouth and drinks from it, then lowers it back in front of the belly. The feet stay planted."
+constraints.act = { start_pose = "pose:carry.cup", end_pose = "pose:carry.cup", root = "fixed_xz", pose_keys = [{ pose = "pose:cup.drink.tilt", at = [1.4, 2.0, 2.6] }] }

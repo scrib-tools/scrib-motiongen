@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# SUPERSEDED 2026-12-03 by recipes/object-use-batch2.toml + object-use-chair.toml (hand keys only: Kimodo ignored them,
+# 0.14-0.60 m off); kept here as run, out of recipes/ so its ids do not clash with the new batch.
 # Scrib AN27 / AN29 first batch (2026-12-03): the object-use clips the game plays (superfargoth
 # interaction-object-use.md; the game binds a use's `clips` family to the graph slot of that name). Kimodo only. Every
 # clip is in place (the walker host drives the playhead, `RootMotionMode::Progress`: root motion is dropped).

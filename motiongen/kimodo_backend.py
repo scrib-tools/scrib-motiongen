@@ -298,9 +298,9 @@ def build_constraints(resolved: dict, skeleton, device, hub_root: Path | None = 
         h = resolved.get(f"hand_{side}")
         if h:
             out.append(HandPositionConstraint(skeleton, side, h["frames"], h["pos"], h["root_xz"], device))
-    for key in ("start_pose", "end_pose", "mid_pose"):
-        if key in resolved:
-            out.append(HubPoseConstraint(resolved[key], skeleton, device, hub_root, key))
+    from .recipe import pose_entry_keys
+    for key in pose_entry_keys(resolved):
+        out.append(HubPoseConstraint(resolved[key], skeleton, device, hub_root, key))
     return out
 
 

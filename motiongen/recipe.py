@@ -131,6 +131,9 @@ class PhaseConstraints:
     # Scrib BG-201: seconds inside the phase where the start pose is keyed again (a hold on furniture Kimodo cannot
     # see: the counter lean's forearms sank 14-27 cm with only its ends pinned, hand keys were not followed).
     pose_keys: list[float] = field(default_factory=list)
+    # Scrib OU5: other poses keyed inside the phase, `pose_keys = [{ pose = "pose:<id>" | "hub:<id>", at = [s, ...] }]`
+    # (a list may mix them with plain seconds): a use's grasp or tilt between its ends (Kimodo ignores hand keys).
+    key_poses: list = field(default_factory=list)  # [(Hub, [seconds])]
     # Scrib OU4: the object use the `grip` hand keys follow, the furniture box it is on and where the actor stands
     # in that box's frame: `{ use, furniture, stand = [x, z], yaw = 0, params = {}, lift = 0 }` (`lift`: metres the
     # piece is held above the floor, a carried stool).
@@ -234,12 +237,25 @@ def _parse_phase_constraints(src: str, where: str, t: Any, hubs=None) -> PhaseCo
             raise _err(src, f"{where}.pose_frames", "must be an integer >= 1 (frames the hub pose is held)")
         pc.pose_frames = n
     if "pose_keys" in t:
-        v = t["pose_keys"]
-        if pc.start_pose is None:
-            raise _err(src, f"{where}.pose_keys", "needs start_pose (the pose it keys again)")
-        if not isinstance(v, list) or not v or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in v):
-            raise _err(src, f"{where}.pose_keys", "must be a list of seconds > 0 inside the phase")
-        pc.pose_keys = [float(x) for x in v]
+        v, w = t["pose_keys"], f"{where}.pose_keys"
+
+        def secs(x):
+            return isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0
+        if not isinstance(v, list) or not v:
+            raise _err(src, w, "must be a list of seconds > 0 inside the phase (or { pose, at = [s] } tables)")
+        for i, x in enumerate(v):
+            if isinstance(x, dict):
+                _check_keys(src, f"{w}[{i}]", x, {"pose", "at"})
+                at = x.get("at")
+                if not isinstance(at, list) or not at or not all(secs(y) for y in at):
+                    raise _err(src, f"{w}[{i}]", "at = [seconds > 0, ...] inside the phase")
+                pc.key_poses.append((_hub_ref(src, f"{w}[{i}].pose", x.get("pose"), hubs), [float(y) for y in at]))
+            elif secs(x):
+                if pc.start_pose is None:
+                    raise _err(src, w, "plain seconds need start_pose (the pose they key again)")
+                pc.pose_keys.append(float(x))
+            else:
+                raise _err(src, w, "must be a list of seconds > 0 inside the phase (or { pose, at = [s] } tables)")
     if "keys" in t:
         k = t["keys"]
         if not isinstance(k, (int, float)) or isinstance(k, bool) or k <= 0:
@@ -797,8 +813,22 @@ def _resolve_poses(pc: PhaseConstraints, out: dict, num_frames: int, where: str)
         r_xz = [_path_at(r["frames"], r["points"], f) if r and r["type"] == "path" else [0.0, 0.0] for f in frames]
         out["mid_pose"] = {**out["start_pose"], "frames": frames, "root_xz": r_xz}
         used |= set(frames)
+    for i, (hub, secs) in enumerate(pc.key_poses):
+        frames = sorted({min(last - 1, max(1, round(t * KIMODO_FPS))) for t in secs} - used)
+        if not frames:
+            raise RecipeError(f"{where}.pose_keys[{i}]: its frames are already keyed by another pose")
+        r_xz = [_path_at(r["frames"], r["points"], f) if r and r["type"] == "path" else [0.0, 0.0] for f in frames]
+        out[f"key_pose_{i}"] = {"hub": hub.id, "family": hub.family, "source": hub.source, "source_frame": hub.frame,
+                                "frames": frames, "root_xz": r_xz, "heading_cos_sin": [1.0, 0.0]}
+        used |= set(frames)
     if used and len(used | hand_frames) > MAX_KEYFRAMES:  # hands and poses share Kimodo's joint-position keys
         raise RecipeError(f"{where}: hub pose + hand keys use {len(used | hand_frames)} frames, Kimodo handles < 20")
+
+
+def pose_entry_keys(resolved: dict) -> list[str]:
+    """The keys of a resolved phase that hold a full-body pose entry (ends, the start pose again, keyed poses)."""
+    return [k for k in ("start_pose", "end_pose", "mid_pose") if k in resolved] + sorted(
+        k for k in resolved if k.startswith("key_pose_"))
 
 
 def materialize_pose_ends(jobs: list, hub_root: Path, out: Path) -> list[Path]:
@@ -810,7 +840,7 @@ def materialize_pose_ends(jobs: list, hub_root: Path, out: Path) -> list[Path]:
 
     book, done = None, {}
     for j in jobs:
-        for key in ("start_pose", "end_pose", "mid_pose"):
+        for key in pose_entry_keys(j.constraints):
             e = j.constraints.get(key)
             if not e or not str(e.get("hub", "")).startswith("pose:") or e.get("source"):
                 continue

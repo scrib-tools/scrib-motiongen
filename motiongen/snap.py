@@ -102,6 +102,70 @@ def snap_ends(local: np.ndarray, root: np.ndarray, start=None, end=None, window:
     return local, root, report
 
 
+HANDS = (("hand_l", ("LeftArm", "LeftForeArm", "LeftHand")), ("hand_r", ("RightArm", "RightForeArm", "RightHand")))
+
+
+def _smooth(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return x * x * (3.0 - 2.0 * x)
+
+
+def snap_keys(local: np.ndarray, root: np.ndarray, keys: list, window: int = 15) -> tuple[np.ndarray, dict]:
+    """Scrib OU5: the hands onto mid-take key poses. Kimodo's full-body key lands the wrists a few cm off (8-13 cm on a
+    hand at the mouth), and a use clip's hand must be on the game's grip at its marks. `keys` = [(pose locals, pose
+    pelvis, frames)]: per hand the wrist error (character frame: pelvis XZ, heading) at the keyed frames, held across
+    the keyed span and eased (smoothstep) to none over `window` frames on each side, is put back by two-bone IK of the
+    arm on every frame it covers (the wrist keeps its world rotation). The take's first and last frames are never
+    touched (its ends are snapped by `snap_ends`). Returns the new locals and {hand: max correction cm}."""
+    from .poses import IK_CHAINS, STRAIGHT_HINT, _ix, heading, positions, to_char, to_world, two_bone_ik
+
+    n = len(local)
+    local = local.copy()
+    off = {e: np.zeros((n, 3)) for e, _ in HANDS}
+    wsum = np.zeros(n)
+    for pl, pr, frames in keys:
+        frames = sorted(f for f in frames if 0 < f < n - 1)
+        if not frames:
+            continue
+        pp = positions(pl, pr)
+        want = {e: to_char(pp[_ix(c[2])], (pr[0], pr[2]), heading(pl, pr, pp)) for e, c in HANDS}
+        err = {}
+        for f in frames:
+            p = positions(local[f], root[f])
+            h = heading(local[f], root[f], p)
+            for e, c in HANDS:
+                err.setdefault(e, []).append(want[e] - to_char(p[_ix(c[2])], (root[f][0], root[f][2]), h))
+        a, b = frames[0], frames[-1]
+        for f in range(1, n - 1):
+            if a <= f <= b:
+                w = 1.0
+            elif f < a:
+                w = _smooth(1.0 - (a - f) / window)
+            else:
+                w = _smooth(1.0 - (f - b) / window)
+            if w <= 0.0:
+                continue
+            k = int(np.argmin([abs(f - g) for g in frames]))  # the nearest keyed frame's error
+            for e, _ in HANDS:
+                off[e][f] += w * err[e][k]
+            wsum[f] += w
+    report = {e: 0.0 for e, _ in HANDS}
+    for f in range(1, n - 1):
+        if wsum[f] <= 0.0:
+            continue
+        p = positions(local[f], root[f])
+        h = heading(local[f], root[f], p)
+        for e, c in HANDS:
+            d = off[e][f] / max(1.0, wsum[f])
+            if float(np.linalg.norm(d)) < 1e-4:
+                continue
+            tgt = to_world(to_char(p[_ix(c[2])], (root[f][0], root[f][2]), h) + d, (root[f][0], root[f][2]), h)
+            hint = soma.rot_y(h) @ np.array(STRAIGHT_HINT["hand"])
+            local[f], _ = two_bone_ik(local[f], root[f], IK_CHAINS[e], tgt, hint)
+            report[e] = max(report[e], round(float(np.linalg.norm(d)) * 100, 1))
+    return local, report
+
+
 def snap_file(path: Path, start=None, end=None, window: int = 15) -> dict:
     """Snaps a SOMA-77 BVH in place (its rest kind and frame rate kept); returns `snap_ends`' report."""
     local, root, rest, fps = soma.read_soma_bvh(path)
@@ -135,9 +199,19 @@ def snap_take(bvh: Path, hub_root: Path, hubs=None, window: int = 15) -> dict | 
     prov = json.loads(prov_path.read_text(encoding="utf-8"))
     hubs = default_hubs() if hubs is None else hubs
     start, end = _end_pose(prov, "from", hubs, hub_root), _end_pose(prov, "to", hubs, hub_root)
-    if start is None and end is None:
+    keys = []
+    for k, e in sorted(prov.get("constraints", {}).items()):
+        if k.startswith("key_pose_") and e.get("source"):
+            kl, kr, _r, _f = soma.read_soma_bvh(Path(e["source"]))
+            keys.append((kl[int(e.get("source_frame", 0))], kr[int(e.get("source_frame", 0))], e["frames"]))
+    if start is None and end is None and not keys:
         return None
-    report = snap_file(bvh, start, end, window)
+    report = snap_file(bvh, start, end, window) if start is not None or end is not None else {}
+    if keys:
+        local, root, rest, fps = soma.read_soma_bvh(bvh)
+        local, kr = snap_keys(local, root, keys, window)
+        soma.write_bvh(bvh, local, root, fps, rest)
+        prov["key_snap_cm"] = kr
     prov["end_snap"] = {**report, "window_frames": window}
     tmp = prov_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(prov, indent=2), encoding="utf-8")

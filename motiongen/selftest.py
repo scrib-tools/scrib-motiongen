@@ -1240,6 +1240,32 @@ ik = {{ hand_l = {{ grip = "chair.pull_out:right", slide = 1.0 }} }}
             os.environ.pop(objectuse.ENV)
         else:
             os.environ[objectuse.ENV] = old
+    # Keyed poses (OU5 `pose_keys = [{ pose, at }]`): each its own full-body entry on its frames, after the ends.
+    kp = plan(parse_recipe_text("""
+[[activity]]
+id = "use.drink.cup"
+point = "ground"
+phases = ["act"]
+duration = 4.0
+prompt = "x"
+constraints.act = { start_pose = "pose:carry.cup", end_pose = "pose:carry.cup", root = "fixed_xz", pose_keys = [1.0, { pose = "pose:cup.drink.tilt", at = [1.4, 2.0] }] }
+""", "<keyed>"), bands)[0].constraints
+    check(kp["key_pose_0"]["hub"] == "pose:cup.drink.tilt" and kp["key_pose_0"]["frames"] == [42, 60]
+          and kp["mid_pose"]["frames"] == [30], f"recipe: pose_keys tables key other poses on their own frames")
+    # snap_keys: a take whose hand misses a keyed pose by 10 cm is put back on it there, its ends untouched.
+    from . import snap as snapmod
+    n, base = 30, np.repeat(np.eye(3)[None], 77, 0)
+    pose_l = base.copy()
+    pose_l, _ = __import__("motiongen.poses", fromlist=["two_bone_ik"]).two_bone_ik(
+        pose_l, np.array([0.0, 0.95, 0.0]), ("RightArm", "RightForeArm", "RightHand"), np.array([-0.3, 1.1, 0.35]),
+        np.array([0.0, 0.0, 1.0]))
+    take_l, take_r = np.repeat(base[None], n, 0), np.repeat(np.array([[0.0, 0.95, 0.0]]), n, 0)
+    out, rep = snapmod.snap_keys(take_l, take_r, [(pose_l, np.array([0.0, 0.95, 0.0]), [15])], window=5)
+    hand = _ix("RightHand")
+    got = positions(out[15], take_r[15])[hand]
+    want = positions(pose_l, np.array([0.0, 0.95, 0.0]))[hand]
+    check(float(np.linalg.norm(got - want)) < 1e-3 and np.allclose(out[0], take_l[0]) and np.allclose(out[8], take_l[8]),
+          f"snap: keyed hands land on the key pose ({rep}), frames outside the window untouched")
     real = os.environ.get(objectuse.ENV)
     if real:
         r = objectuse.ObjectUse.load(real)

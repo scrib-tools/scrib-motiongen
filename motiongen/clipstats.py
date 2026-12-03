@@ -240,7 +240,8 @@ def clip_stats(pos: np.ndarray, names: list[str], fps: float, floors: list[float
 def collect(paths: list[str]) -> list[Path]:
     files: list[Path] = []
     for p in map(Path, paths):
-        files += sorted(p.rglob("*.bvh")) if p.is_dir() else [p]
+        # Folders starting with `_` (`_poses` one-frame stills, `_cache`) hold no takes.
+        files += sorted(f for f in p.rglob("*.bvh") if not any(x.startswith("_") for x in f.relative_to(p).parts[:-1]))             if p.is_dir() else [p]
     return files
 
 
