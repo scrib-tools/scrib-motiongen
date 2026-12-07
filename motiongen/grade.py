@@ -8,6 +8,8 @@ gates that are physical, not fitted to the owner's labels (doc section 3, "Hard 
 - `jerk`:     p99 body-joint jerk >= 5000 m/s^3 (same moves).
 - `turn_mag`: turn-in-place ending more than 9 deg off the prompt's angle (magnitude; the sign is `mirror_candidate`).
 - `no_step`:  turn-in-place with zero foot contacts (the body spins on planted feet).
+- `facing`:   a forward cycle whose pelvis or chest is turned >= 5 deg from its travel on average (Scrib BG-38: the run
+  "goes sideways"; `facing_of`). Metrics beside it: the worst single stride, speed and cadence of the steady part.
 - `mirror_candidate` (a flag, never a gate): a turn-in-place that turns the wrong way but by the right amount. The
   graph mirrors clips, so a wrong-way take is a relabel, not a fault (doc section 2).
 
@@ -37,6 +39,10 @@ from .clipstats import clip_stats, collect, forward_kinematics, parse_bvh
 SKATE_CM_PER_S = 60.0  # `skate`: 26 rejects / 6 keep+maybe on the 175 rated loco1 clips
 JERK_P99_MPS3 = 5000.0  # `jerk`: 18 / 4
 TURN_ERR_DEG = 9.0  # `turn_mag`: 7 / 1
+# `facing`: a body turned this far from its travel reads as crabbing (Scrib ledger 2026-11-12 WALK-1: "needs ~3-5 deg
+# sustained"). Guess, not fitted to the owner's labels.
+FACING_DEG = 5.0
+SIDEWAYS = ("back", "strafe")  # activity tokens whose travel is not the facing: no `facing`
 # `skate` and `jerk` apply to every move but turn-in-place (doc: cycle, start, stop, pivot; other activities too).
 TURN_TYPES = ("turn",)  # `turn_mag`, `no_step`, `mirror_candidate`: turn-in-place only (as calibrated)
 # Group triage (doc 17 section 3, "Group-level triage"): >= 4 of 6 takes gated, i.e. >= 2/3 of the group.
@@ -66,6 +72,43 @@ def step_count(pos: np.ndarray, names: list[str], fps: float) -> int:
         c = y < np.percentile(y, 5) + STEP_BAND_M
         n += int(np.sum(c[lo + 1:hi] & ~c[lo:hi - 1])) if hi - lo > 1 else 0
     return n
+
+
+def facing_of(pos: np.ndarray, names: list[str], fps: float) -> dict | None:
+    """Pelvis (thigh roots) and chest (upper arms) facing against the pelvis' ground travel, deg (+ = turned left), over
+    the steady part of a forward cycle: whole strides between left-foot touchdowns at >= 90 % of the median speed.
+    Mean over the part and the worst single stride (against the same travel direction). None without two touchdowns."""
+    edge = int(STEP_EDGE_S * fps)
+    hips = pos[:, names.index("Hips")][:, [0, 2]]
+    if len(hips) < 4 * edge:
+        return None
+    half = max(1, round(0.35 * fps))  # smoothing over about a stride
+    kernel = np.ones(2 * half + 1) / (2 * half + 1)
+    v = np.gradient(hips, axis=0) * fps
+    speed = np.hypot(*(np.convolve(np.pad(v[:, k], half, mode="edge"), kernel, "valid") for k in (0, 1)))
+    steady = speed >= 0.9 * np.median(speed[edge:-edge])
+    y = pos[:, names.index("LeftFoot"), 1]
+    low = y < np.percentile(y, 5) + STEP_BAND_M
+    downs = [f for f in range(edge, len(y) - edge) if low[f] and not low[f - 1] and steady[f]]
+    downs = [f for i, f in enumerate(downs) if i == 0 or f - downs[i - 1] >= 0.3 * fps]  # a bounce is one touchdown
+    if len(downs) < 2:
+        return None
+    a, e = downs[0], downs[-1]
+    d = hips[e] - hips[a]
+    travel = np.arctan2(d[0], d[1])
+    out: dict = {"speed_mps": round(float(np.hypot(*d)) / ((e - a) / fps), 2),
+                 "steps_per_s": round(2 * (len(downs) - 1) / ((e - a) / fps), 2)}
+    for part, (left, right) in {"pelvis": ("LeftLeg", "RightLeg"), "chest": ("LeftArm", "RightArm")}.items():
+        fwd = np.cross(pos[:, names.index(left)] - pos[:, names.index(right)], UP)
+        off = np.arctan2(fwd[:, 0], fwd[:, 2]) - travel
+        off = np.arctan2(np.sin(off), np.cos(off))
+
+        def mean(i: int, j: int, off=off) -> float:
+            return float(np.degrees(np.arctan2(np.sin(off[i:j]).mean(), np.cos(off[i:j]).mean())))
+
+        out[f"{part}_deg"] = round(mean(a, e), 1)
+        out[f"{part}_worst_stride_deg"] = round(max((mean(i, j) for i, j in zip(downs, downs[1:])), key=abs), 1)
+    return out
 
 
 def activity_of(stem: str, prov: dict) -> str:
@@ -120,6 +163,10 @@ def grade_clip(path: Path, postures=None) -> tuple[str, dict]:
             gates.append("skate")
         if m["jerk_p99"] >= JERK_P99_MPS3:
             gates.append("jerk")
+    if kind == "cycle" and not any(t in activity.split(".") for t in SIDEWAYS):
+        m["facing"] = facing_of(pos, b.names, fps)
+        if m["facing"] and max(abs(m["facing"]["pelvis_deg"]), abs(m["facing"]["chest_deg"])) >= FACING_DEG:
+            gates.append("facing")
     tgt = turn_target(activity)
     if tgt:
         ang, sign = tgt

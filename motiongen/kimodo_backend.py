@@ -289,7 +289,7 @@ def build_constraints(resolved: dict, skeleton, device, hub_root: Path | None = 
         if r["type"] == "fixed":  # also keep the initial facing (+Z, heading angle 0 -> [cos, sin] = [1, 0])
             heading = torch.tensor([[1.0, 0.0]] * len(r["frames"]), device=device)
         out.append(Root2DConstraintSet(skeleton, frames, pts, global_root_heading=heading))
-        if "heading" in r:  # profile with a turn: heading keyed at its own frames (the last one)
+        if "heading" in r:  # profile with a turn (last frame) or `face` (along the path)
             out.append(RootHeadingConstraint(r["heading"]["frames"], r["heading"]["cos_sin"], device))
     if "pelvis_height" in resolved:
         p = resolved["pelvis_height"]

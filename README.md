@@ -107,7 +107,8 @@ exempt from Kimodo's < 20 keyframe limit): `root = "profile:hold=0.5,ramp=1.5,sp
 Segments run in that order, in seconds, each defaulting to 0: `hold` (still), `ramp` (smoothstep from 0 to `speed`),
 steady (not a field: fills whatever the phase duration leaves), `decel` (smoothstep from `speed` to 0), `rest` (still).
 `speed` (m/s, required) is along +Z; distance is the exact integral of the speed. `turn` (degrees, + = left, default 0,
-needs `ramp`) swings the travel direction over the ramp and keys the root heading at the last frame. Examples: cycle
+needs `ramp`) swings the travel direction over the ramp and keys the root heading at the last frame. `face` (seconds, default 0 =
+off) keys the facing on the travel direction that often along the whole path. Examples: cycle
 `"profile:speed=1.4"`, start `"profile:hold=0.5,ramp=1.5,speed=1.6"`, stop `"profile:speed=1.6,decel=0.9,rest=0.8"`.
 Segments longer than the phase are an error.
 

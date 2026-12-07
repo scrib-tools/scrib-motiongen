@@ -316,6 +316,56 @@ def hubcheck_checks(check) -> None:
         rows = table(res)
         check(len(rows) == 2 + 4 + 3 + 4, f"hubcheck: table = 4 take rows + 4 group rows ({len(rows)} lines)")
 
+def facing_checks(check, bands) -> None:
+    """`facing_of` on a synthetic runner, and the profile's `face` heading keys (Scrib BG-38)."""
+    import numpy as np
+
+    from .grade import facing_of
+
+    names = ["Hips", "LeftLeg", "RightLeg", "LeftArm", "RightArm", "LeftFoot"]
+    t = np.arange(150) / 30.0
+
+    def runner(travel_deg: float, pelvis_deg: float, chest_deg: float) -> dict | None:
+        th = math.radians(travel_deg)
+        hips = np.stack([3.0 * t * math.sin(th), np.full_like(t, 0.95), 3.0 * t * math.cos(th)], axis=1)
+        pos = np.repeat(hips[:, None], len(names), axis=1)
+        for off, side, half in ((pelvis_deg, 1, 0.1), (chest_deg, 3, 0.2)):
+            yaw = np.radians(off + 10.0 * np.sin(2 * np.pi * t / 0.8))  # the stride's own swing averages out
+            lat = np.stack([np.cos(yaw), 0 * yaw, -np.sin(yaw)], axis=1) * half
+            pos[:, side] += lat
+            pos[:, side + 1] -= lat
+        pos[:, 5, 1] = 0.07 + 0.2 * np.maximum(0.0, np.sin(2 * np.pi * t / 0.8 + 0.3))
+        return facing_of(pos, names, 30)
+
+    f = runner(0.0, 0.0, 0.0)
+    check(f is not None and abs(f["pelvis_deg"]) < 0.5 and abs(f["chest_deg"]) < 0.5 and f["speed_mps"] == 3.0
+          and abs(f["steps_per_s"] - 2.5) < 0.06, f"facing: straight runner -> 0 deg, 3 m/s, 2.5 steps/s: {f}")
+    f = runner(20.0, 20.0, 12.0)
+    check(f is not None and abs(f["pelvis_deg"]) < 0.5 and abs(f["chest_deg"] + 8.0) < 0.5,
+          f"facing: travel 20 deg left, pelvis along it, chest 8 deg to its right: {f}")
+
+    text = """
+[[activity]]
+id = "a.b"
+point = "ground"
+phases = ["loop"]
+duration = 3.0
+prompt = "x"
+constraints.loop = { root = "ROOT" }
+"""
+
+    def heading(root: str) -> dict | None:
+        return plan(parse_recipe_text(text.replace("ROOT", root), "<face>"), bands)[0].constraints["root"].get("heading")
+
+    h = heading("profile:ramp=0.5,speed=3,face=1")
+    check(h["frames"][:3] == [0, 30, 60] and h["frames"][-1] >= 89 and all(c == [1.0, 0.0] for c in h["cos_sin"]),
+          f"profile face=1: heading on the travel every second and at the last frame {h['frames']}")
+    h = heading("profile:ramp=1,speed=3,turn=90,face=0.0333")
+    check(len(h["frames"]) >= 90 and h["cos_sin"][0] == [1.0, 0.0] and h["cos_sin"][-1] == [0.0, 1.0] and h["cos_sin"][15][1] > 0.5,
+          "profile face every frame: the heading follows a turning path")
+    check(heading("profile:speed=3") is None, "profile without face or turn: no heading key")
+
+
 def profile_checks(check, bands) -> None:
     jobs = {j.phase: j for j in plan(parse_recipe_text(PROFILE, "<profile>"), bands)}
     dense = all(j.constraints["root"]["frames"] == list(range(j.num_frames)) and len(j.constraints["root"]["points"]) == j.num_frames
@@ -1326,6 +1376,7 @@ def main() -> int:
           f"hand_r groups + root XZ on the path: {hk}")
 
     profile_checks(check, bands)
+    facing_checks(check, bands)
     loco = plan(load_recipes([HERE / "recipes" / "loco-batch1.toml"]), bands)
     rows = "\n".join(plan_line(j) for j in loco)
     check(hashlib.sha256(rows.encode()).hexdigest() == LOCO_BATCH1_PLAN_SHA and all(j.cfg_weight is None for j in loco),

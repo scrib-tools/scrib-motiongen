@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Locomotion batch 3 (Scrib BG-38, owner go 2026-12-07): walk, jog and sprint cycles whose body faces its travel. Batch 2
+# left the facing free (the live jog's chest is turned ~5 deg, the live sprint turns away from its path), so every arm
+# keys the heading on the path with the profile's `face`. Arm names: .pNN = dense root profile at N.N m/s, .f05 = a
+# heading key every 0.5 s (the pelvis may swing between them), .f00 = every frame, .cfgTC = cfg_weight [T, C], others =
+# prompt arms. First the arms at the game's own gait speeds, 4 takes each; then ("second round") the ones worth more
+# seeds, at the speed that retargets onto the game's: Scrib's rig is longer-legged, a take's travel grows by ~1.09 there.
+# Output "animation packs/generated/loco3/" (never committed). Graded by `motiongen grade` (skate, jerk, facing); the
+# pick is measured on the cooked loop (Scrib `mw_bake` it `gait_takes::`).
+
+# --- walk (game speed 1.6 m/s): cfg [2, 3] widened the arm swing in batch 2 -----------------------------------------
+
+[[activity]]
+id = "loco3.walk.cycle.p16.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 7.0
+prompt = "A person walks forward at a relaxed pace."
+constraints.act = { root = "profile:ramp=0.6,speed=1.6,face=0.5" }
+
+[[activity]]
+id = "loco3.walk.cycle.p16.f05.cfg23"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 7.0
+prompt = "A person walks forward at a relaxed pace."
+constraints.act = { root = "profile:ramp=0.6,speed=1.6,face=0.5" }
+cfg_weight = [2.0, 3.0]
+
+[[activity]]
+id = "loco3.walk.cycle.p16.f00.cfg23"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 7.0
+prompt = "A person walks forward at a relaxed pace."
+constraints.act = { root = "profile:ramp=0.6,speed=1.6,face=0.0333" }
+cfg_weight = [2.0, 3.0]
+
+# --- jog (4.5 m/s) -----------------------------------------------------------------------------------------------------
+
+[[activity]]
+id = "loco3.jog.cycle.p45.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.5
+prompt = "A person runs forward at a steady pace."
+constraints.act = { root = "profile:ramp=0.8,speed=4.5,face=0.5" }
+
+[[activity]]
+id = "loco3.jog.cycle.p45.f00"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.5
+prompt = "A person runs forward at a steady pace."
+constraints.act = { root = "profile:ramp=0.8,speed=4.5,face=0.0333" }
+
+[[activity]]
+id = "loco3.jog.cycle.p45.f05.cfg23"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.5
+prompt = "A person runs forward at a steady pace."
+constraints.act = { root = "profile:ramp=0.8,speed=4.5,face=0.5" }
+cfg_weight = [2.0, 3.0]
+
+[[activity]]
+id = "loco3.jog.cycle.p45.f05.stride"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.5
+prompt = "A person runs forward with long strides, swinging their arms."
+constraints.act = { root = "profile:ramp=0.8,speed=4.5,face=0.5" }
+
+[[activity]]
+id = "loco3.jog.cycle.p40.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.5
+prompt = "A person runs forward at a steady pace."
+constraints.act = { root = "profile:ramp=0.8,speed=4,face=0.5" }
+
+# --- sprint (7.0 m/s): the speed arms find the fastest clean one --------------------------------------------------------
+
+[[activity]]
+id = "loco3.sprint.cycle.p70.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.0
+prompt = "A person sprints forward as fast as possible."
+constraints.act = { root = "profile:ramp=1.0,speed=7,face=0.5" }
+
+[[activity]]
+id = "loco3.sprint.cycle.p70.f00"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.0
+prompt = "A person sprints forward as fast as possible."
+constraints.act = { root = "profile:ramp=1.0,speed=7,face=0.0333" }
+
+[[activity]]
+id = "loco3.sprint.cycle.p60.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.0
+prompt = "A person sprints forward as fast as possible."
+constraints.act = { root = "profile:ramp=1.0,speed=6,face=0.5" }
+
+[[activity]]
+id = "loco3.sprint.cycle.p50.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.0
+prompt = "A person sprints forward as fast as possible."
+constraints.act = { root = "profile:ramp=1.0,speed=5,face=0.5" }
+
+[[activity]]
+id = "loco3.sprint.cycle.p60.f05.arms"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 4
+duration = 5.0
+prompt = "A person sprints at full speed with long strides, pumping their arms."
+constraints.act = { root = "profile:ramp=1.0,speed=6,face=0.5" }
+
+# --- second round: pre-retarget speeds (walk 1.47, jog 4.15, sprint 5.5 and 6.4 m/s), 24 takes each ----------------------
+
+[[activity]]
+id = "loco3.walk.cycle.p147.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 24
+duration = 7.0
+prompt = "A person walks forward at a relaxed pace."
+constraints.act = { root = "profile:ramp=0.6,speed=1.47,face=0.5" }
+
+[[activity]]
+id = "loco3.walk.cycle.p147.f05.cfg23"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 24
+duration = 7.0
+prompt = "A person walks forward at a relaxed pace."
+constraints.act = { root = "profile:ramp=0.6,speed=1.47,face=0.5" }
+cfg_weight = [2.0, 3.0]
+
+[[activity]]
+id = "loco3.jog.cycle.p415.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 24
+duration = 5.5
+prompt = "A person runs forward at a steady pace."
+constraints.act = { root = "profile:ramp=0.8,speed=4.15,face=0.5" }
+
+[[activity]]
+id = "loco3.jog.cycle.p415.f05.stride"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 24
+duration = 5.5
+prompt = "A person runs forward with long strides, swinging their arms."
+constraints.act = { root = "profile:ramp=0.8,speed=4.15,face=0.5" }
+
+[[activity]]
+id = "loco3.sprint.cycle.p55.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 24
+duration = 5.0
+prompt = "A person sprints forward as fast as possible."
+constraints.act = { root = "profile:ramp=1.0,speed=5.5,face=0.5" }
+
+[[activity]]
+id = "loco3.sprint.cycle.p64.f05"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 24
+duration = 5.0
+prompt = "A person sprints forward as fast as possible."
+constraints.act = { root = "profile:ramp=1.0,speed=6.4,face=0.5" }

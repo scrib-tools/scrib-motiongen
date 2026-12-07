@@ -33,9 +33,10 @@ PROP_KEYS = {"use", "furniture", "stand", "yaw", "params", "lift"}
 ID_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*$")
 PHASE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 BAND_REF_RE = re.compile(r"^band\.([a-z_]+)\s*(?:([+-])\s*([0-9]*\.?[0-9]+))?$")
-# `root = "profile:..."` fields: seconds for the segments, m/s for speed, degrees for turn. Every field but `speed`
+# `root = "profile:..."` fields: seconds for the segments, m/s for speed, degrees for turn, seconds
+# between heading keys for face. Every field but `speed`
 # defaults to 0; `steady` is not a field, it fills whatever the phase duration leaves.
-PROFILE_KEYS = ("hold", "ramp", "speed", "decel", "rest", "turn")
+PROFILE_KEYS = ("hold", "ramp", "speed", "decel", "rest", "turn", "face")
 PROFILE_SUBSTEPS = 8  # integration substeps per frame for a turning profile (numerics, not a tunable)
 
 
@@ -120,6 +121,8 @@ class PhaseConstraints:
     # duration) -> decel (smoothstep speed -> 0) -> rest (still). Segments in seconds (default 0), speed in m/s
     # (required, > 0), along +Z; turn (degrees, + = left, default 0, needs ramp > 0) swings the travel direction over
     # the ramp (smoothstep) and keys the root heading at the last frame. Distance = integral of the speed.
+    # `face` (seconds, default 0 = off) keys the facing on the travel direction that often over the whole phase, first
+    # and last frames included: the body faces where it goes (Scrib BG-38). 0.0333 = every frame.
     root: str | None = None
     hands: dict[str, list[HandSpec]] = field(default_factory=dict)  # "l" / "r" -> keyframe groups
     keys: float = DEFAULT_KEY_SPACING_S
@@ -380,7 +383,7 @@ def _parse_turn(src: str, where: str, r: str) -> float:
 
 
 def _parse_profile(src: str, where: str, r: str) -> dict[str, float]:
-    """`profile:name=value,...` -> {hold, ramp, speed, decel, rest, turn} (see `PhaseConstraints.root`)."""
+    """`profile:name=value,...` -> {hold, ramp, speed, decel, rest, turn, face} (see `PhaseConstraints.root`)."""
     out: dict[str, float] = {}
     for chunk in r[len("profile:"):].split(","):
         chunk = chunk.strip()
@@ -440,7 +443,8 @@ def _profile_heading(prof: dict[str, float], t: float) -> float:
 
 
 def resolve_profile(prof: dict[str, float], duration_s: float, num_frames: int, where: str) -> dict:
-    """One root XZ key per frame (frame f at f / fps), integrated from the speed profile; heading key if it turns."""
+    """One root XZ key per frame (frame f at f / fps), integrated from the speed profile; heading keys if it turns
+    (at the end) or has `face` (along the whole path)."""
     steady = _profile_steady(prof, duration_s, where)
 
     def dist(t: float) -> float:
@@ -462,7 +466,12 @@ def resolve_profile(prof: dict[str, float], duration_s: float, num_frames: int, 
         pts.append([round(x, 4), round(z, 4)])
     out = {"type": "path", "frames": list(range(num_frames)), "points": pts,
            "profile": {**{k: v for k, v in prof.items() if v}, "steady": round(steady, 4)}}
-    if prof["turn"]:
+    if prof["face"]:
+        step = max(1, round(prof["face"] * KIMODO_FPS))
+        frames = sorted({*range(0, num_frames, step), num_frames - 1})
+        ths = [_profile_heading(prof, f / KIMODO_FPS) for f in frames]
+        out["heading"] = {"frames": frames, "cos_sin": [[round(math.cos(th), 6), round(math.sin(th), 6)] for th in ths]}
+    elif prof["turn"]:
         th = math.radians(prof["turn"])
         out["heading"] = {"frames": [num_frames - 1], "cos_sin": [[round(math.cos(th), 6), round(math.sin(th), 6)]]}
     return out
