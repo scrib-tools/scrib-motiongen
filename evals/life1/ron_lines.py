@@ -6,11 +6,14 @@ import sys
 
 picks = json.load(open(sys.argv[1]))
 files, slots = [], []
+# Slot bases follow Scrib's pose clip contract `<family>[.b<cm>][.<style>].<part>`, the family being one the
+# furniture defs name (Scrib 2026-12-07, wt/pose-slots): a style segment needs a band before it, or it is read as
+# part of the family (`lean.wall.auto.loop` would be family `lean.wall.auto`, which no def names).
 FURN = {  # piece id prefix -> (slot base, pelvis_fit target or None, enter/exit side suffix)
-    "lean.wall.": ("lean.wall.auto", None, ""),
-    "lean.counter.": ("lean.counter.b94.auto", None, ""),
+    "lean.wall.": ("lean.wall", None, ""),
+    "lean.counter.": ("counter.bar", None, ""),
     "seat.bench.front.b48.": ("seat.bench.b48.auto", 0.53, ".front"),
-    "seat.bed_edge.left.b52.": ("bed.sit_edge.b52.auto", 0.57, ".left"),
+    "seat.bed_edge.left.b52.": ("seat.bed_edge.b52", 0.57, ".left"),
 }
 for pid, p in picks.items():
     files.append(f'        (name: "{p["file"]}", sha256: "{p["sha256"]}"),')
