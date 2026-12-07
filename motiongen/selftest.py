@@ -1495,6 +1495,8 @@ def move_checks(check, d: Path) -> None:
         work = [j for j in plan_links(load_links([HERE / "recipes" / "work-moves.toml"]), d) if j.kind == "move"]
         for j in work:
             moves.in_hand(j)
+        new = plan_links(load_links([HERE / "recipes" / "work-moves-kimodo.toml"]), d)
+        check([j.stem() for j in new] == [f"work.{m}.new.0{n}" for m in ("knead", "sweep", "chop") for n in (0, 1)], f"work-moves-kimodo.toml: {len(new)} takes")
         check(len({j.id for j in work}) == 12 and max(j.take for j in work) <= 2, f"work-moves.toml: {len({j.id for j in work})} moves, {len(work)} takes")
     finally:
         os.environ.pop(objectuse.ENV) if old is None else os.environ.__setitem__(objectuse.ENV, old)

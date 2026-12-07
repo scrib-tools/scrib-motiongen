@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Three work moves from Kimodo's work postures (2026-12-07), beside the ones of `work-moves.toml` made from a bent idle frame.
+# Keys as there. A loop is two different strokes (a, b), so one lap is not a copy of the last. First the postures:
+#   <Kimodo venv python> -m motiongen run motiongen/recipes/work-postures.toml --out "<packs>/generated/work2/_postures" --hub-root "<packs>/generated"
+#   <MotionBricks venv python> -m motiongen moves motiongen/recipes/work-moves-kimodo.toml --out "<packs>/generated/work2" --hub-root "<packs>/generated"
+
+[[move]]
+id = "work.knead.new"
+furniture = "table"
+params = { surface = 0.86, reach = 0.24 }
+enter = [{ pose = "pose:work.stand", name = "Stand" }]
+loop = [
+  { pose = "pose:kneadk.back.a", name = "BackA", tokens = 8, play_s = 0.8 },
+  { pose = "pose:kneadk.push.a", name = "PushA", tokens = 8, play_s = 0.7 },
+  { pose = "pose:kneadk.back.b", name = "BackB", tokens = 8, play_s = 0.75 },
+  { pose = "pose:kneadk.push.b", name = "PushB", tokens = 8, play_s = 0.65, hold_s = 0.1 },
+  { pose = "pose:kneadk.turn", name = "Turn", tokens = 8, play_s = 0.9 },
+]
+exit = [
+  { pose = "pose:kneadk.off", name = "Off", tokens = 7, play_s = 0.5, flow = true },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 10 },
+]
+variants = [{}, { pace = 0.8 }]
+
+[[move]]
+id = "work.sweep.new"
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:sweepk.lift.a", name = "Grasp", tokens = 12, hold_s = 0.15, event = "attach" },
+]
+loop = [
+  { pose = "pose:sweepk.right.a", name = "RightA", tokens = 8, play_s = 0.65 },
+  { pose = "pose:sweepk.left.a", name = "LeftA", tokens = 9, play_s = 0.85 },
+  { pose = "pose:sweepk.lift.b", name = "LiftA", tokens = 9, play_s = 0.8, flow = true, step = "lr" },
+  { pose = "pose:sweepk.right.b", name = "RightB", tokens = 8, play_s = 0.55 },
+  { pose = "pose:sweepk.left.b", name = "LeftB", tokens = 9, play_s = 0.8 },
+  { pose = "pose:sweepk.lift.a", name = "LiftB", tokens = 9, play_s = 0.8, flow = true, step = "rl" },
+]
+exit = [
+  { pose = "pose:sweepk.lift.a", name = "Place", tokens = 8, hold_s = 0.15, event = "release" },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 12 },
+]
+variants = [{}, { pace = 0.85 }]
+
+[[move]]
+id = "work.chop.new"
+solids = [{ min = [-0.2, 0.0, 0.75], max = [0.2, 0.50, 1.15] }]
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:chopk.hit.a", name = "Grasp", tokens = 13, hold_s = 0.2, event = "attach", step = "lr" },
+  { pose = "pose:chopk.lift.a", name = "Lift", tokens = 9, play_s = 0.7 },
+]
+loop = [
+  { pose = "pose:chopk.up.a", name = "UpA", tokens = 9, play_s = 0.85, arc = [0.0, 0.0, 0.22] },
+  { pose = "pose:chopk.hit.a", name = "HitA", tokens = 8, play_s = 0.45, hit = true, hold_s = 0.25, arc = [0.0, 0.10, 0.24], event = "hit" },
+  { pose = "pose:chopk.lift.a", name = "FreeA", tokens = 9, play_s = 0.8, flow = true },
+  { pose = "pose:chopk.up.b", name = "UpB", tokens = 10, play_s = 1.0, arc = [0.0, 0.0, 0.26] },
+  { pose = "pose:chopk.hit.b", name = "HitB", tokens = 8, play_s = 0.45, hit = true, hold_s = 0.3, arc = [0.0, 0.10, 0.24], event = "hit" },
+  { pose = "pose:chopk.lift.b", name = "FreeB", tokens = 10, play_s = 1.0, flow = true },
+]
+exit = [
+  { pose = "pose:chopk.hit.a", name = "Last", tokens = 8, play_s = 0.45, hit = true, hold_s = 0.3, arc = [0.0, 0.10, 0.24], event = ["hit", "release"] },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 14 },
+]
+variants = [{}, { pace = 0.85 }]

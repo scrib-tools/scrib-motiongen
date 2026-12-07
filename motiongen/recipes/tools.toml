@@ -92,3 +92,10 @@ min = [-0.22, 0.0, -0.22]
 max = [0.22, 0.48, 0.22]
 grips.left = { at = [0.245, 0.455, 0.06], fingers = [-0.15, -1.0, 0.25], out = [-1.0, 0.0, 0.0], curl = 0.6 }
 grips.right = { at = [-0.245, 0.455, 0.06], fingers = [0.15, -1.0, 0.25], out = [1.0, 0.0, 0.0], curl = 0.6 }
+
+[[tool]]
+id = "sweeping_broom_rh"  # the same broom, the right hand on top (the Kimodo sweeping take holds it so)
+min = [-0.16, 0.0, -0.03]
+max = [0.16, 1.45, 0.03]
+grips.left = { at = [0.025, 0.90, 0.0], fingers = [0.0, -0.45, 0.89], out = [-1.0, 0.0, 0.0] }
+grips.right = { at = [-0.025, 1.26, 0.0], fingers = [0.0, -0.35, 0.94], out = [1.0, 0.0, 0.0] }

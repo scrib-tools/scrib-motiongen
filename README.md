@@ -241,7 +241,14 @@ variants = [{}, { pace = 0.7 }]          # the takes; also poses = { "a" = "b" }
 # act = [..] instead of enter / loop / exit: a move that plays once (the chair scoot)
 ```
 
-Output: `<out>/<id>/<id>.NN.bvh` (enter + 3 laps + exit, to watch; the clip browser opens `<out>`), the parts the rows name in
+**Postures from Kimodo** (`work-postures.toml` -> `poses-work-kimodo.toml` -> `work-moves-kimodo.toml`): `run` makes takes of the
+job itself (no pins: a held root takes the weight out), `strokes` lists where the hands turn and how the trunk, hips and knees
+work there, and the key poses take those frames. `place = { base = N, .. }` makes frame N of the take the origin, so the poses of a
+stroke keep its weight shift. Feet, tool and look are still written by hand. Two strokes of one take in the loop make the laps
+differ; give their feet other spots and they step. Match the tool's upper hand to the take's. Kimodo has no table or tool: its
+kneading hardly leans, so the push prompt was used and the weight on the dough was added by hand.
+
+Output: `<out>/<id>/<id>.NN.bvh` (enter + 3 laps, 2 when the loop is over 4 s, + exit, to watch; the clip browser opens `<out>`), the parts the rows name in
 `<out>/_parts/`, the raw chains in `<out>/_raw/`, the checks in `<out>/moves.json`. `BROKEN` = a hand off its tool, a sliding
 foot, a joint that jumps, a limb through the body or the furniture, a seam that jumps (`LIMITS` in `moves.py`, guesses). The
 checks only say what is broken; they say nothing about how a move looks. Usual causes: the tool's path passes too close to the

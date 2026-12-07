@@ -39,7 +39,7 @@ HIT_SPEED = 2.0  # a `hit` key is reached at this many times the segment's mean 
 STOP_M, STOP_DEG = 0.01, 4.0  # a ball that moves less than this between two keys is planted
 LIFT_SHARE, LIFT_MIN, LIFT_MAX = 0.3, 0.035, 0.10  # step height over its length, m
 SEAM_FRAMES = 10  # the enter's last and the exit's first frames that join the loop's own motion
-PREVIEW_LAPS = 3
+PREVIEW_LAPS, LONG_LOOP_S = 3, 4.0  # a loop longer than this (several strokes) is shown twice
 LEG_REACH = 0.995
 ARM_REACH = 0.99  # share of a straight arm before the body goes along
 # Checks: a take over one of these is broken (hand off its tool, sliding foot, pop, limb through the body, seam).
@@ -557,10 +557,11 @@ def finish_take(job, raw_dir: Path, out: Path, pack_root: Path, book, cut_hz: fl
                      "in_place": job.move["in_place"]})
         seconds[name] = round((part.n - 1) / MB_FPS, 2)
     if "loop" in done:
-        chain = ["enter"] + ["loop"] * PREVIEW_LAPS + ["exit"]
+        laps = PREVIEW_LAPS if seconds["loop"] < LONG_LOOP_S else 2
+        chain = ["enter"] + ["loop"] * laps + ["exit"]
         cat = lambda f: np.concatenate([done[n][f][0 if i == 0 else 1 :] for i, n in enumerate(chain)])
         _write(out / job.id / f"{job.stem()}.bvh", cat("local"), cat("root"),
-               {**base, "id": job.stem(), "kind": "move", "move": job.id, "part": f"enter + {PREVIEW_LAPS} loops + exit", "seconds": seconds})
+               {**base, "id": job.stem(), "kind": "move", "move": job.id, "part": f"enter + {laps} loops + exit", "seconds": seconds})
     (out / job.id / f"{job.stem()}.sources.ron").write_text(ron_rows(rows), encoding="utf-8")
     return {"take": job.stem(), "broken": verdict(checks), "seconds": seconds,
             "checks": {k: round(v, 3) if isinstance(v, float) else v for k, v in checks.items()}}

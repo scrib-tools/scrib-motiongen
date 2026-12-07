@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Key poses of the work moves from Kimodo's own work takes (2026-12-07; `work-postures.toml` makes them, `motiongen strokes`
+# finds the frames, `work-moves-kimodo.toml` uses them). Pelvis path, hips, spine and knees are the take's (`place.base`: one
+# frame of it is the origin, the others keep their offset and turn). By hand: the feet's spots (the take's, rounded, one
+# place per stance), the tool, the look, and where a comment says so. a / b: two strokes of the same take, so laps differ.
+# Also by hand: the pelvis 6-7 cm ahead at the chop's hit (reach), sweep b 10 cm ahead of a (a step), knead's pelvis height.
+# The broom and knead.turn's dough were placed by a search: arms in reach, wrists under 45 deg, the handle clear of the body.
+
+[[pose]]
+id = "kneadk.back.a"
+from = "clip:work2/_postures/posture.knead.push/act/posture.knead.push.act.ground0.03.bvh#27"
+place = { base = 40, x = 0.0, z = -0.07, yaw = 0, y = 0.965 }
+feet = { l = [0.21, -0.01, 0, 0], r = [-0.175, 0.12, -28] }
+prop = { tool = "dough", at = [0.0, 0.86, 0.43], up = [0, 1, 0.25], front = [0, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 12 }, hand_r = { grip = "dough:right", elbow = 12 } }
+look = [0.0, 0.88, 0.5]
+
+[[pose]]
+id = "kneadk.push.a"  # the weight on the dough is ours: pelvis 9 cm on, rear heel up (the take bends but stays back)
+from = "clip:work2/_postures/posture.knead.push/act/posture.knead.push.act.ground0.03.bvh#62"
+place = { base = 40, x = 0.0, z = 0.04, yaw = 0 }
+feet = { l = [0.21, -0.01, 0, 14], r = [-0.175, 0.12, -28] }
+prop = { tool = "dough", at = [-0.01, 0.83, 0.79], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 6 }, hand_r = { grip = "dough:right", elbow = 6 } }
+look = [0.0, 0.88, 0.5]
+
+[[pose]]
+id = "kneadk.back.b"
+from = "clip:work2/_postures/posture.knead.push/act/posture.knead.push.act.ground0.03.bvh#146"
+place = { base = 40, x = 0.0, z = -0.07, yaw = 0, y = 0.965 }
+feet = { l = [0.21, -0.01, 0, 0], r = [-0.175, 0.12, -28] }
+prop = { tool = "dough", at = [0.02, 0.86, 0.44], up = [0, 1, 0.2], front = [0.1, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 14 }, hand_r = { grip = "dough:right", elbow = 12 } }
+look = [0.0, 0.88, 0.5]
+
+[[pose]]
+id = "kneadk.push.b"  # weight by hand, as push.a
+from = "clip:work2/_postures/posture.knead.push/act/posture.knead.push.act.ground0.03.bvh#118"
+place = { base = 40, x = 0.0, z = 0.05, yaw = 0 }
+feet = { l = [0.21, -0.01, 0, 18], r = [-0.175, 0.12, -28] }
+prop = { tool = "dough", at = [0.03, 0.83, 0.76], up = [0, 1, 0], front = [0.2, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 6 }, hand_r = { grip = "dough:right", elbow = 8 } }
+look = [0.0, 0.88, 0.5]
+
+[[pose]]
+id = "kneadk.turn"
+from = "clip:work2/_postures/posture.knead.push/act/posture.knead.push.act.ground0.03.bvh#139"
+place = { base = 40, x = 0.0, z = -0.06, yaw = 0, y = 0.965 }
+feet = { l = [0.21, -0.01, 0, 4], r = [-0.175, 0.12, -28] }
+prop = { tool = "dough", at = [0.054, 0.89, 0.473], up = [-0.24, 1.0, 0.26], front = [-0.07, 0.0, 0.99] }
+ik = { hand_l = { grip = "dough:left", elbow = 8 }, hand_r = { grip = "dough:right", elbow = 12 } }
+look = [0.0, 0.88, 0.5]
+
+[[pose]]
+id = "kneadk.off"  # both hands up off the dough and back over the table's edge, before they drop
+from = "clip:work2/_postures/posture.knead.push/act/posture.knead.push.act.ground0.03.bvh#20"
+place = { base = 40, x = 0.0, z = -0.12, yaw = 0, y = 0.97 }
+feet = { l = [0.21, -0.01, 0], r = [-0.175, 0.12, -28] }
+ik = { hand_l = { height = 1.04, forward = 0.24, side = 0.24 }, hand_r = { height = 1.04, forward = 0.24, side = 0.24 } }
+look = [0.0, 0.88, 0.6]
+
+[[pose]]
+id = "chopk.up.a"
+from = "clip:work2/_postures/posture.chop.split/act/posture.chop.split.act.ground0.03.bvh#64"
+place = { base = 62, x = 0.0, z = 0.0, yaw = 0 }
+feet = { l = [0.318, 0.022, 17], r = [-0.362, 0.096, -18] }
+prop = { tool = "axe", at = [0.0, 1.84, 0.18], up = [0, 0.35, -1], front = [0, 1, 0.35] }
+ik = { hand_l = { grip = "axe:left", elbow = 10 }, hand_r = { grip = "axe:right", elbow = 10 } }
+look = [0.0, 0.6, 0.85]
+
+[[pose]]
+id = "chopk.hit.a"
+from = "clip:work2/_postures/posture.chop.split/act/posture.chop.split.act.ground0.03.bvh#82"
+place = { base = 62, x = 0.0, z = 0.07, yaw = 0 }
+feet = { l = [0.318, 0.022, 17], r = [-0.362, 0.096, -18] }
+prop = { tool = "axe", at = [0.0, 0.66, 0.24], up = [0, -0.06, 1], front = [0, -1, -0.06] }
+ik = { hand_l = { grip = "axe:left", elbow = 6 }, hand_r = { grip = "axe:right", elbow = 6 } }
+look = [0.0, 0.5, 0.95]
+
+[[pose]]
+id = "chopk.lift.a"
+from = "clip:work2/_postures/posture.chop.split/act/posture.chop.split.act.ground0.03.bvh#112"
+place = { base = 62, x = 0.0, z = 0.0, yaw = 0 }
+feet = { l = [0.318, 0.022, 17], r = [-0.362, 0.096, -18] }
+prop = { tool = "axe", at = [0.06, 0.95, 0.28], up = [-0.35, 0.55, 0.75], front = [0, -0.8, 0.55] }
+ik = { hand_l = { grip = "axe:left", elbow = 10 }, hand_r = { grip = "axe:right", elbow = 14 } }
+look = [0.0, 0.5, 0.9]
+
+[[pose]]
+id = "chopk.up.b"
+from = "clip:work2/_postures/posture.chop.split/act/posture.chop.split.act.ground0.03.bvh#165"
+place = { base = 62, x = 0.0, z = 0.0, yaw = 0 }
+feet = { l = [0.318, 0.022, 17], r = [-0.41, -0.03, -18] }
+prop = { tool = "axe", at = [0.0, 1.82, 0.18], up = [0, 0.35, -1], front = [0, 1, 0.35] }
+ik = { hand_l = { grip = "axe:left", elbow = 10 }, hand_r = { grip = "axe:right", elbow = 10 } }
+look = [0.0, 0.6, 0.85]
+
+[[pose]]
+id = "chopk.hit.b"
+from = "clip:work2/_postures/posture.chop.split/act/posture.chop.split.act.ground0.03.bvh#180"
+place = { base = 62, x = 0.0, z = 0.06, yaw = 0 }
+feet = { l = [0.318, 0.022, 17], r = [-0.41, -0.03, -18] }
+prop = { tool = "axe", at = [0.02, 0.66, 0.25], up = [-0.03, -0.06, 1], front = [0, -1, -0.06] }
+ik = { hand_l = { grip = "axe:left", elbow = 6 }, hand_r = { grip = "axe:right", elbow = 6 } }
+look = [0.0, 0.5, 0.95]
+
+[[pose]]
+id = "chopk.lift.b"
+from = "clip:work2/_postures/posture.chop.split/act/posture.chop.split.act.ground0.03.bvh#198"
+place = { base = 62, x = 0.0, z = 0.0, yaw = 0 }
+feet = { l = [0.318, 0.022, 17], r = [-0.362, 0.096, -18] }
+prop = { tool = "axe", at = [0.03, 0.92, 0.27], up = [-0.25, 0.6, 0.7], front = [0, -0.8, 0.6] }
+ik = { hand_l = { grip = "axe:left", elbow = 10 }, hand_r = { grip = "axe:right", elbow = 14 } }
+look = [0.0, 0.5, 0.9]
+
+[[pose]]
+id = "sweepk.right.a"
+from = "clip:work2/_postures/posture.sweep.stroke/act/posture.sweep.stroke.act.ground0.00.bvh#96"
+place = { base = 108, x = 0.0, z = -0.12, yaw = 0 }
+feet = { l = [0.288, 0.002, 35, 8], r = [-0.242, 0.105, -20] }
+prop = { tool = "sweeping_broom_rh", at = [-0.578, 0.0, 0.962], up = [0.26, 1.0, -0.65], front = [-0.68, 0.3, 0.91] }
+ik = { hand_l = { grip = "sweeping_broom_rh:left", elbow = 9 }, hand_r = { grip = "sweeping_broom_rh:right", elbow = 3 } }
+look = [-0.6, 0.0, 1.0]
+
+[[pose]]
+id = "sweepk.left.a"
+from = "clip:work2/_postures/posture.sweep.stroke/act/posture.sweep.stroke.act.ground0.00.bvh#130"
+place = { base = 108, x = 0.0, z = -0.12, yaw = 0 }
+feet = { l = [0.288, 0.002, 35], r = [-0.242, 0.105, -20, 10] }
+prop = { tool = "sweeping_broom_rh", at = [0.381, 0.0, 0.835], up = [-0.01, 1.0, -0.54], front = [0.22, 0.3, 0.97] }
+ik = { hand_l = { grip = "sweeping_broom_rh:left", elbow = -4 }, hand_r = { grip = "sweeping_broom_rh:right", elbow = 11 } }
+look = [0.35, 0.0, 1.1]
+
+[[pose]]
+id = "sweepk.lift.a"
+from = "clip:work2/_postures/posture.sweep.stroke/act/posture.sweep.stroke.act.ground0.00.bvh#143"
+place = { base = 108, x = 0.0, z = -0.12, yaw = 0 }
+feet = { l = [0.288, 0.002, 35], r = [-0.242, 0.105, -20] }
+prop = { tool = "sweeping_broom_rh", at = [0.09, 0.08, 1.097], up = [-0.12, 1.0, -0.66], front = [-0.22, 0.28, 0.9] }
+ik = { hand_l = { grip = "sweeping_broom_rh:left", elbow = 2 }, hand_r = { grip = "sweeping_broom_rh:right", elbow = -22 } }
+look = [-0.2, 0.0, 1.05]
+
+[[pose]]
+id = "sweepk.right.b"
+from = "clip:work2/_postures/posture.sweep.stroke/act/posture.sweep.stroke.act.ground0.00.bvh#168"
+place = { base = 108, x = 0.0, z = -0.02, yaw = 0 }
+feet = { l = [0.288, 0.102, 35, 6], r = [-0.242, 0.205, -20] }
+prop = { tool = "sweeping_broom_rh", at = [-0.491, 0.0, 0.988], up = [0.13, 1.0, -0.51], front = [-0.7, 0.38, 0.92] }
+ik = { hand_l = { grip = "sweeping_broom_rh:left", elbow = 0 }, hand_r = { grip = "sweeping_broom_rh:right", elbow = -2 } }
+look = [-0.55, 0.0, 1.1]
+
+[[pose]]
+id = "sweepk.left.b"
+from = "clip:work2/_postures/posture.sweep.stroke/act/posture.sweep.stroke.act.ground0.00.bvh#63"
+place = { base = 108, x = 0.0, z = -0.02, yaw = 0 }
+feet = { l = [0.288, 0.102, 35], r = [-0.242, 0.205, -20, 8] }
+prop = { tool = "sweeping_broom_rh", at = [0.304, 0.0, 0.983], up = [0.09, 1.0, -0.51], front = [0.23, 0.41, 1.04] }
+ik = { hand_l = { grip = "sweeping_broom_rh:left", elbow = 4 }, hand_r = { grip = "sweeping_broom_rh:right", elbow = 3 } }
+look = [0.3, 0.0, 1.2]
+
+[[pose]]
+id = "sweepk.lift.b"
+from = "clip:work2/_postures/posture.sweep.stroke/act/posture.sweep.stroke.act.ground0.00.bvh#108"
+place = { base = 108, x = 0.0, z = -0.02, yaw = 0 }
+feet = { l = [0.288, 0.102, 35], r = [-0.242, 0.205, -20] }
+prop = { tool = "sweeping_broom_rh", at = [-0.051, 0.08, 1.129], up = [0.24, 1.0, -0.67], front = [0.01, 0.41, 0.88] }
+ik = { hand_l = { grip = "sweeping_broom_rh:left", elbow = 7 }, hand_r = { grip = "sweeping_broom_rh:right", elbow = 1 } }
+look = [-0.25, 0.0, 1.15]
