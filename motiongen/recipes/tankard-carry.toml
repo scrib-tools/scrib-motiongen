@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib tankard (2026-12-07): the hold between pick-up, drink and put-down, a Kimodo loop pinned on the pose those pieces
+# start and end on (poses.toml `tankard.carry`). Kimodo: hold loops are calmer than MotionBricks' (BG-201).
+
+[[activity]]
+id = "use.carry.tankard"
+point = "ground"
+props = ["tankard"]
+phases = ["act"]
+variants = 8
+duration = 5.0
+prompt = "A person stands relaxed holding a tankard upright in the right hand in front of the chest, the left arm hanging loosely, breathing calmly. The feet stay planted."
+constraints.act = { start_pose = "pose:tankard.carry", end_pose = "pose:tankard.carry", root = "fixed_xz", pose_keys = [2.5] }

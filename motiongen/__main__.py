@@ -369,6 +369,9 @@ def main(argv=None) -> int:
     from .link_worker import add_parser as add_link
 
     add_link(sub)
+    from .clean import add_parser as add_clean
+
+    add_clean(sub)
     from .poses import add_parser as add_poses
 
     add_poses(sub)

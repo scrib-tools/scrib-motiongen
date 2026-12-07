@@ -500,3 +500,47 @@ id = "chair54.stand"
 from = "hub:stand.idle"
 stance = "pose:chair54.loop0"  # ankles onto the loop's: planted feet, the hub is moved by the ankle spacing only
 at = "feet:chair54.loop0"
+
+# --- Scrib tankard (2026-12-07): the cup poses above bowed from the spine with a straight arm hanging to the table top
+# (owner: "super jittery and also, looks bad"), and no pose turned the wrist. Here the wrist is on the game's handle grip
+# with its rotation (`turn`), the hips hinge a little, the right shoulder goes with the reach and the eyes are on the
+# tankard. Tankard yaw 180: its handle side to the right hand.
+[[pose]]
+id = "tankard.stand"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+notes = "stand.idle on the same spot as the poses below (the raw hub stands 5 cm beside it: the pieces slid their feet)"
+
+[[pose]]
+id = "tankard.grasp"
+from = "hub:stand.idle"
+params = { surface = 0.80 }
+place = { x = 0.0, z = 0.0, yaw = 0 }
+joints = [["Hips", [9, 0, 0]], ["Spine1", [4, 2, 0]], ["Spine2", [4, 3, 0]], ["Chest", [3, 4, 0]], ["Neck1", [12, -6, 0]], ["Head", [20, -12, 0]]]
+prop = { furniture = "tankard", at = [-0.06, "surface", 0.42], yaw = 180 }
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_l = { height = 0.83, forward = 0.08, side = 0.27 }, hand_r = { grip = "tankard.pick_up:main", turn = true, elbow = 12 } }
+assert = { trunk_pitch_deg = [10, 25] }
+
+[[pose]]
+id = "tankard.carry"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+prop = { furniture = "tankard", at = [-0.07, 0.96, 0.29], yaw = 180 }
+ik = { hand_r = { grip = "tankard.carry:main", turn = true, elbow = 8 } }
+assert = { trunk_pitch_deg = [0, 10] }
+
+[[pose]]
+id = "tankard.lip"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+joints = [["Neck1", [4, 0, 0]], ["Head", [4, 0, 0]]]
+prop = { furniture = "tankard", at = [0.01, 1.442, 0.28], yaw = 180, tilt = 20 }
+ik = { hand_r = { grip = "tankard.drink:main", turn = true, elbow = 30 } }
+
+[[pose]]
+id = "tankard.drink"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+joints = [["Spine2", [-3, 0, 0]], ["Chest", [-4, 0, 0]], ["Neck1", [-6, 0, 0]], ["Head", [-14, 0, 0]]]
+prop = { furniture = "tankard", at = [0.01, 1.607, 0.244], yaw = 180, tilt = 55 }
+ik = { hand_r = { grip = "tankard.drink:main", turn = true, elbow = 30 } }

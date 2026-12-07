@@ -224,6 +224,15 @@ class ObjectUse:
         w = self.wrist(use_id, grip, lo, hi, side=side, holder=h)
         return moved + r @ w.t
 
+    def grip_in_slot(self, use_id: str, grip: str, side: str, lo, hi, at=(0.0, 0.0, 0.0), yaw: float = 0.0,
+                     tilt: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        """The wrist position (m) and the palm's rotation (hand frame: +X thumb side of the right hand, +Y fingers,
+        +Z out of the palm) in a slot frame, the prop's class frame turned `yaw` about +Y, then tipped `tilt` (deg, +
+        tips its top toward the user, -Z) about the slot's X axis, its origin at `at`."""
+        r = _axis_angle(np.array([1.0, 0.0, 0.0]), math.radians(-tilt)) @ _axis_angle(np.array([0.0, 1.0, 0.0]), math.radians(yaw))
+        return (np.asarray(at, float) + r @ self.wrist(use_id, grip, lo, hi, side=side).t,
+                r @ self.palm(use_id, grip, lo, hi).r)
+
     def slide(self, use_id: str) -> np.ndarray:
         """The prop's full slide in the class frame (zero when the use does not slide)."""
         pm = self.use(use_id).get("prop_motion")

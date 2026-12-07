@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib tankard (2026-12-07): pick up, drink, put down from key poses on the game's handle grip (poses.toml "Scrib
+# tankard"), MotionBricks between them. One stop at the grasp and one at the place (the hand closes / opens there), one
+# at the drink; every other change of direction belongs to the model. Segments: frames = 4 * tokens - 6 at 30 Hz.
+# Run: SCRIB_OBJECT_USE=<export> motiongen link recipes/tankard-links.toml --out <packs>/generated/tankard1 --hub-root <packs>/generated
+
+[[pose_piece]]
+id = "use.pick_up.tankard"
+keys = [
+  { pose = "pose:tankard.stand", name = "Start" },
+  { pose = "pose:tankard.grasp", name = "Grasp", tokens = 10, hold_s = 0.1 },
+  { pose = "pose:tankard.carry", name = "Carry", tokens = 10 },
+]
+variants = [{}, { tokens = [9, 9] }, { tokens = [12, 11] }, { tokens = [11, 12] }]
+
+[[pose_piece]]
+id = "use.put_down.tankard"
+keys = [
+  { pose = "pose:tankard.carry", name = "Start" },
+  { pose = "pose:tankard.grasp", name = "Place", tokens = 10, hold_s = 0.15 },
+  { pose = "pose:tankard.stand", name = "Stand", tokens = 10 },
+]
+variants = [{}, { tokens = [9, 9] }, { tokens = [12, 11] }, { tokens = [11, 12] }]
+
+[[pose_piece]]
+id = "use.drink.tankard"
+keys = [
+  { pose = "pose:tankard.carry", name = "Start" },
+  { pose = "pose:tankard.lip", name = "Lip", tokens = 9 },
+  { pose = "pose:tankard.drink", name = "Drink", tokens = 7, hold_s = 0.8 },
+  { pose = "pose:tankard.carry", name = "Carry", tokens = 12 },
+]
+variants = [{}, { tokens = [10, 8, 11] }, { tokens = [11, 7, 13] }, { tokens = [8, 8, 10] }]

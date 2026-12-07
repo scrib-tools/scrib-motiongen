@@ -56,8 +56,8 @@ DEFAULT_POSES = HERE / "recipes" / "poses.toml"
 
 POSE_KEYS = {"id", "from", "params", "place", "joints", "ik", "assert", "notes", "furniture", "contacts", "at", "stance",
              "prop"}
-PROP_KEYS = {"furniture", "params", "at", "yaw"}
-GRIP_IK_KEYS = {"grip", "slide"}
+PROP_KEYS = {"furniture", "params", "at", "yaw", "tilt"}
+GRIP_IK_KEYS = {"grip", "slide", "turn", "elbow"}  # turn: the wrist takes the grip's rotation; elbow: swivel (deg, + out)
 # A parameter expression (MQ10a params): "<name>", "<name>+<m>" or "<name>-<m>", e.g. place.y = "surface+0.05".
 PARAM_EXPR_RE = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$")
 PLACE_KEYS = {"x", "z", "yaw", "y"}
@@ -213,7 +213,8 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
             if isinstance(v, dict) and "grip" in v:
                 g, sl = v.get("grip"), v.get("slide", 0.0)
                 if (set(v) - GRIP_IK_KEYS or not eff.startswith("hand") or not isinstance(g, str) or g.count(":") != 1
-                        or not _num(sl) or not 0.0 <= float(sl) <= 1.0):
+                        or not _num(sl) or not 0.0 <= float(sl) <= 1.0 or not isinstance(v.get("turn", False), bool)
+                        or not _num(v.get("elbow", 0.0))):
                     raise PoseError(f"{where}: ik.{eff} = {{ grip = \"<use>:<grip>\", slide = 0..1 }} (hands only)")
                 if not isinstance(t.get("prop"), dict):
                     raise PoseError(f"{where}: ik.{eff}: a grip target needs the pose's prop = {{ furniture, at, yaw }}")
@@ -222,7 +223,7 @@ def parse_poses_text(text: str, src: str) -> dict[str, PoseDef]:
                 raise PoseError(f"{where}: ik.{eff} must be {{ height = m, forward = m, side = m }} (all three)")
         prop = t.get("prop", {})
         ok = (isinstance(prop, dict) and not set(prop) - PROP_KEYS and isinstance(prop.get("furniture", ""), str)
-              and isinstance(prop.get("params", {}), dict) and _num(prop.get("yaw", 0.0))
+              and isinstance(prop.get("params", {}), dict) and _num(prop.get("yaw", 0.0)) and _num(prop.get("tilt", 0.0))
               and isinstance(prop.get("at", [0, 0, 0]), list) and len(prop.get("at", [0, 0, 0])) == 3
               and all(_numx(x, params) for x in prop.get("at", [0, 0, 0])))
         if not ok or (prop and not prop.get("furniture")):
@@ -418,6 +419,34 @@ def two_bone_ik(local: np.ndarray, root: np.ndarray, chain: tuple[str, str, str]
     return local, {"reach": round(want / (lab + lcb), 3), "miss_cm": round(float(np.linalg.norm(p2[ic] - target)) * 100, 2)}
 
 
+def turn_hand(local: np.ndarray, root: np.ndarray, eff: str, palm: np.ndarray, elbow: float) -> tuple[np.ndarray, float]:
+    """Swivels the elbow `elbow` deg (+ outward) about the shoulder-wrist line, then turns the hand so its palm frame is
+    `palm` (world). The turn about the forearm goes to the forearm (pronation), the rest to the wrist; returned: how far
+    the wrist itself bends, deg. T pose: fingers along the arm, palm down, thumb forward."""
+    ia, ib, ic = (_ix(n) for n in IK_CHAINS[eff])
+    out = 1.0 if eff.endswith("_l") else -1.0  # the arm's direction on X in the T pose (+X is the body's left)
+    # Columns: the right hand's +X is its thumb side; the left hand's frame is its mirror, +X the little finger side.
+    t = np.array([[0.0, out, 0.0], [0.0, 0.0, -1.0], [-out, 0.0, 0.0]])
+    local = local.copy()
+    parents = soma.rest()["parents"]
+    p, g = positions(local, root), soma.globals_from_locals(local[None])[0]
+    if elbow:
+        axis = p[ic] - p[ia]
+        ga = axis_angle(axis, math.radians(elbow) * out) @ g[ia]
+        local[ia] = g[parents[ia]].T @ ga
+        g, p = soma.globals_from_locals(local[None])[0], positions(local, root)
+    want = palm @ t.T
+    arm = np.array([out, 0.0, 0.0])  # the forearm's own axis in its frame
+    q = soma.mat_to_quat((g[ib].T @ want)[None])[0]  # x, y, z, w of the hand in the forearm's frame
+    ang = 2.0 * math.atan2(float(np.dot(q[:3], arm)), float(q[3]))
+    ang = (ang + math.pi) % (2.0 * math.pi) - math.pi
+    twist = axis_angle(arm, ang)
+    local[ib] = local[ib] @ twist
+    local[ic] = (g[ib] @ twist).T @ want
+    bend = math.degrees(math.acos(float(np.clip((np.trace(local[ic]) - 1.0) / 2.0, -1.0, 1.0))))
+    return local, round(bend, 1)
+
+
 # ---------------------------------------------------------------- measures and asserts
 
 
@@ -589,8 +618,8 @@ class PoseBook:
             cur = self.poses[split_ref(cur.src[5:])[0]]
         return self._solids(cur.furniture, prm, key) if cur.furniture else {}
 
-    def grip_target(self, d: PoseDef, t: dict, eff: str, prm: dict, root: np.ndarray, key: str) -> np.ndarray:
-        """World (slot frame) wrist target of a grip IK (module docs, 4.)."""
+    def grip_target(self, d: PoseDef, t: dict, eff: str, prm: dict, root: np.ndarray, key: str):
+        """World (slot frame) wrist target of a grip IK (module docs, 4.) and, with `turn`, the palm's rotation."""
         from . import objectuse
         use, _, grip = t["grip"].partition(":")
         pp = d.prop
@@ -602,9 +631,12 @@ class PoseBook:
             lo = np.min([a for a, _ in solids.values()], axis=0)
             hi = np.max([b for _, b in solids.values()], axis=0)
             at = [resolve(x, prm) for x in pp.get("at", [0.0, 0.0, 0.0])]
+            side = "left" if eff.endswith("_l") else "right"
+            if t.get("turn"):
+                return objectuse.from_env().grip_in_slot(use, grip, side, lo, hi, at, float(pp.get("yaw", 0.0)), float(pp.get("tilt", 0.0)))
             return objectuse.from_env().wrist_in_slot(
                 use, grip, "left" if eff.endswith("_l") else "right", lo, hi, at, float(pp.get("yaw", 0.0)),
-                float(t.get("slide", 0.0)), holder=np.array([root[0], 0.0, root[2]]))
+                float(t.get("slide", 0.0)), holder=np.array([root[0], 0.0, root[2]])), None
         except (objectuse.ObjectUseError, fitmod.FitError) as e:
             raise PoseError(f"pose '{key}': ik.{eff}: {e}") from e
 
@@ -685,9 +717,11 @@ class PoseBook:
         if grips:
             h = heading(local, root)
             for eff, t in grips.items():
-                target = self.grip_target(d, t, eff, prm, root, key)
+                target, palm = self.grip_target(d, t, eff, prm, root, key)
                 hint = soma.rot_y(h) @ np.array(STRAIGHT_HINT["hand"])
                 local, ik[eff] = two_bone_ik(local, root, IK_CHAINS[eff], target, hint)
+                if palm is not None:
+                    local, ik[eff]["wrist_deg"] = turn_hand(local, root, eff, palm, float(t.get("elbow", 0.0)))
         values = measure(local, root)
         kept = not (d.joints or d.ik or d.stance) and (report is None or report.unchanged)  # placed and a no-op fit: still the hub
         b = BuiltPose(key, local, root, source, hub if kept else None, ik, values, check_asserts(values, asserts),
