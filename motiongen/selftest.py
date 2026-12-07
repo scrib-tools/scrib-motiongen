@@ -1373,6 +1373,62 @@ class WobblyWorker(FakeLinkWorker):
         return np.concatenate([a[None, :, :3] * (1 - t) + b[None, :, :3] * t, q], -1), np.zeros((n, 4)), 1.0
 
 
+def worker_checks(check, d: Path) -> None:
+    """A run whose worker dies, or ends without its takes, says so and fails; a stroke's poses keep the take's weight shift."""
+    import contextlib
+    import io
+
+    import numpy as np
+
+    from . import soma, strokes, supervise
+    from .poses import PoseBook, heading, parse_poses_text
+
+    def run(code: str, files: list[Path]) -> tuple[int, str]:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = supervise.supervise([], "run", lambda: files, ("-c", code))
+        return rc, err.getvalue()
+
+    there = d / "there.bvh"
+    there.write_text("x")
+    rc, msg = run("pass", [there])
+    check(rc == 0 and not msg, "worker: a run that leaves its takes is quiet")
+    rc, msg = run("pass", [there, d / "gone.bvh"])
+    check(rc == supervise.NO_OUTPUT and "1 of 2 takes written; missing: gone.bvh" in msg, "worker: ended well without a take -> FAILED, exit 3")
+    rc, msg = run("import os; os._exit(-1073741819)" if os.name == "nt" else "import os; os.abort()", [d / "gone.bvh"])
+    check(rc != 0 and "died" in msg and "0 of 1 takes" in msg and (os.name != "nt" or "access violation" in msg), f"worker: a native death is named: {msg.splitlines()[0]}")
+
+    try:
+        import torch
+        from safetensors.torch import save_file
+
+        from .weights import ReadOnlyWeights, scratch_copy
+    except ImportError:
+        print("skip  weights: no torch or safetensors here")
+    else:
+        want = {"a": torch.arange(6, dtype=torch.float32).reshape(2, 3), "b": torch.ones(4, dtype=torch.bfloat16)}
+        save_file(want, d / "w.safetensors")
+        w = ReadOnlyWeights(d / "w.safetensors")
+        same = set(w.keys()) == set(want) and all(torch.equal(w.get_slice(k)[...], v) and w.get_tensor(k).dtype == v.dtype for k, v in want.items())
+        c = scratch_copy(w.get_tensor("a"), d)
+        c += 1
+        check(same and torch.equal(c, want["a"] + 1) and torch.equal(w.get_tensor("a"), want["a"]),
+              "weights: the read-only map equals safetensors; a merge changes the scratch copy, not the file")
+        del w, c
+
+    t = np.arange(120)
+    hands = np.stack([0 * t, 1 + 0 * t, 0.4 + 0.2 * np.cos(2 * np.pi * t / 40)], 1)
+    got = strokes.turns(hands, 30.0)
+    check(len(got) >= 4 and all(min(abs(g - k) for k in range(0, 121, 20)) <= 1 for g in got), f"strokes: a push every 40 frames turns at {got}")
+    L, R = np.tile(np.eye(3), (2, 77, 1, 1)), np.array([[1.0, 0.95, 2.0], [1.1, 0.9, 2.2]])
+    L[0, 0], L[1, 0] = soma.rot_y(math.radians(90)), soma.rot_y(math.radians(100))
+    soma.write_bvh(d / "stroke.bvh", L, R, 30.0)
+    text = '[[pose]]\nid = "s"\nfrom = "clip:stroke.bvh#1"\nplace = { base = 0, x = 0.0, z = 0.1, yaw = 0 }\n'
+    b = PoseBook(d, parse_poses_text(text, "<t>")).build("s")
+    check(np.allclose(b.root, [-0.2, 0.9, 0.2], atol=1e-3) and abs(math.degrees(heading(b.local, b.root)) - 10) < 0.1,
+          f"place.base: the second frame keeps its 10 deg and its 22 cm from the first: {b.root.round(3)}")
+
+
 def move_checks(check, d: Path) -> None:
     """`motiongen moves` on the CPU stand-in worker: two hands on one tool, the loop's seam, the step key, the game's rows."""
     import numpy as np
@@ -1540,6 +1596,7 @@ def main() -> int:
         piece_checks(check, Path(d))
         objectuse_checks(check, bands, Path(d))
         move_checks(check, Path(d))
+        worker_checks(check, Path(d))
         triage_checks(check, Path(d))
     param_checks(check)
 

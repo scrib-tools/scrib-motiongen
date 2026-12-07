@@ -10,11 +10,13 @@ Its pieces used here: `kimodo.load_model` (with a pre-built text encoder), the m
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import gc
 import hashlib
 import math
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -53,6 +55,7 @@ class CachedTextEncoder:
         # Device is part of the id: bf16 on CPU and on CUDA give slightly different embeddings.
         self.encoder_id = f"{kw['peft_model_name_or_path']}|{dtype}|{device.split(':')[0]}"
         self._encoder = None
+        self._scratch = None  # the folder of its merged weights (weights.py)
         self.out_device = "cpu"
         self.load_s = 0.0
         self.encode_s = 0.0  # accumulated; read and reset by the worker per job
@@ -75,7 +78,12 @@ class CachedTextEncoder:
         kw["dtype"] = self.dtype
         kw["device"] = self.enc_device
         os.environ["TEXT_ENCODER_DEVICE"] = self.enc_device  # the Kimodo wrapper lets this env var win
-        self._encoder = LLM2VecEncoder(**kw)
+        from .weights import mapped_weights
+
+        if self.enc_device == "cpu":
+            self._scratch = tempfile.TemporaryDirectory(prefix="motiongen-weights-", ignore_cleanup_errors=True)
+        with mapped_weights(Path(self._scratch.name)) if self._scratch else contextlib.nullcontext():
+            self._encoder = LLM2VecEncoder(**kw)
         self.load_s += time.perf_counter() - t0
         print(f"[motiongen] text encoder loaded on {self.enc_device} in {time.perf_counter() - t0:.1f} s", flush=True)
 
@@ -83,6 +91,9 @@ class CachedTextEncoder:
         if self._encoder is not None:
             self._encoder = None
             gc.collect()
+            if self._scratch:
+                self._scratch.cleanup()
+                self._scratch = None
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 

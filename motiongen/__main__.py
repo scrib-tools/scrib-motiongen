@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import TOOL_VERSION
+from . import TOOL_VERSION, supervise
 from .hubs import HubError
 from .recipe import Job, RecipeError, load_bands, load_recipes, materialize_pose_ends, plan, plan_line
 from .triage import ROUND1_SEEDS, load_status, skip_failing
@@ -185,6 +185,25 @@ def run_jobs(jobs: list[Job], worker, args, bands, out: Path, log_path: Path | N
         for k in ("encode_s", "diffusion_s", "postprocess_s", "export_s"):
             tot[k] += tm[k]
     return tot
+
+
+def _expected(args) -> list[Path]:
+    """The files a `run`, `link` or `moves` command must leave (the same plan as the worker's; no GPU)."""
+    out = Path(args.out)
+    if args.cmd == "run":
+        jobs, _ = _plan(args)
+        if not args.ignore_status:
+            jobs, _ = skip_failing(jobs, load_status(out))
+        return [j.outputs(out, n)[0] for j in jobs for n in j.variants]
+    from .links import load_links, plan_links
+    poses = getattr(args, "poses", None)
+    if poses:
+        from .poses import load_poses
+        poses = load_poses(Path(poses))
+    jobs = plan_links(load_links([Path(p) for p in args.recipes], poses=poses), Path(args.hub_root or args.out), args.only, poses=poses)
+    if args.cmd == "moves":
+        jobs = [j for j in jobs if j.kind == "move"]
+    return [j.outputs(out)[0] for j in jobs]
 
 
 def cmd_run(args) -> int:
@@ -371,6 +390,9 @@ def main(argv=None) -> int:
     add_link(sub)
     from .moves import add_parser as add_moves
     add_moves(sub)
+    from .strokes import add_parser as add_strokes
+
+    add_strokes(sub)
     from .clean import add_parser as add_clean
 
     add_clean(sub)
@@ -389,8 +411,15 @@ def main(argv=None) -> int:
     p = sub.add_parser("joints", help="write the SOMA-77 joint list file")
     p.add_argument("--path", default=str(HERE / "soma77_joints.txt"))
     p.set_defaults(fn=cmd_joints)
+    argv = sys.argv[1:] if argv is None else list(argv)
     args = ap.parse_args(argv)
     try:
+        if args.cmd in supervise.COMMANDS and not getattr(args, "plan", False) and not os.environ.get(supervise.ENV):
+            if not _expected(args):  # a wrong --only must not look like a finished run
+                raise RecipeError(f"nothing to make from {', '.join(args.recipes)}"
+                                  + (f" with --only {' '.join(args.only)}" if args.only else "")
+                                  + ": no take matches, or every group is marked failing (recipes.status.toml)")
+            return supervise.supervise(argv, args.cmd, lambda: _expected(args))
         return args.fn(args)
     except (RecipeError, HubError) as e:
         print(f"motiongen: recipe error: {e}", file=sys.stderr)

@@ -16,7 +16,9 @@ Scrib's [motion-generation.md](https://github.com/scrib-tools/Scrib/blob/main/be
 - Hugging Face: `huggingface-cli login`, and accept the Meta Llama 3 licence for
   `meta-llama/Meta-Llama-3-8B-Instruct` (the LLM2Vec text encoder's base, ~15 GB). Weights land in the HF cache
   (`%USERPROFILE%\.cache\huggingface\hub`): `nvidia/Kimodo-SOMA-RP-v1.2` (1.1 GB) and the two McGill-NLP LLM2Vec repos.
-- RAM: the encoder needs ~16 GB (bf16 on the CPU) while it encodes new prompts; it is freed before generation.
+- Memory: the text encoder (15 GB, bf16 on the CPU) is loaded only for prompts not in the cache and freed before generation. Its
+  weights live in mapped files (`weights.py`), so it needs ~1 GB of commit and whatever RAM is free, plus ~14 GB of scratch in
+  `%TEMP%` while it runs. Before 2026-12-07 it reserved 15 GB of commit and died without a message when other programs held it.
 
 ## Commands
 
@@ -36,6 +38,8 @@ $PY -m motiongen bench motiongen/recipes/seed.toml --out <dir>   # speed matrix:
 $PY -m motiongen joints                                      # rewrite soma77_joints.txt
 # whole moves, enter + loop + exit (MotionBricks venv, see "moves" below):
 /c/mbtest/motionbricks/.venv/Scripts/python.exe -m motiongen moves motiongen/recipes/work-moves.toml --out "<scrib>/animation packs/generated/work1" --hub-root "<scrib>/animation packs/generated"
+# the strokes in Kimodo takes of a job, as key poses to paste (no GPU, see "moves" below):
+$PY -m motiongen strokes "<dir>/**/*.bvh" [--brief] [--base N] [--frames a,b,c] [--toml <name> --hub-root <packs/generated>]
 # link pieces (MotionBricks venv, see "link" below):
 /c/mbtest/motionbricks/.venv/Scripts/python.exe -m motiongen link motiongen/recipes/links-spike.toml --out <dir> --hub-root "<scrib>/animation packs/generated"
 ```
@@ -81,6 +85,11 @@ frames instead (`from_clip` / `to_clip` = {path, frame}, e.g. loop seams) and ad
 `default_bands.json`, placeholders), `--batch N` (max samples per GPU batch, default 8), `--steps N` (default 50),
 `--precision fp32|fp16|bf16`, `--no-postprocess`, `--bvh-rest tpose|seed`, `--encoder-device cpu|cuda`,
 `--cache <dir>`, `--hub-root <dir>` (where relative hub sources resolve, default `--out`), `--force`. Resumable: a job whose `.bvh` + `.prov.json` all exist is skipped.
+
+**A run never ends silently.** `run`, `link` and `moves` work in a child process (`supervise.py`). When it dies without a
+traceback (memory, driver, a kill), or ends without the takes the recipe asks for, the command prints `[motiongen] FAILED: ...`
+(exit code in words, takes written of takes asked, memory left) and returns an error; so does a recipe or `--only` that matches
+nothing.
 
 Output: `<out>/<activity>/<phase>/<activity>.<phase>.<band>.<nn>.bvh` + `.prov.json` (model, revision, prompt, seed,
 constraints, steps, guidance, metrics, date, tool version) and `<out>/jobs.jsonl` (one line per GPU batch: stage timings,

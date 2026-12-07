@@ -5,7 +5,9 @@ Scrib spec: motion-quality.md "Key poses (MQ10a)". A pose is always a frame of o
 frame or another pose), then **pushed**, in this order:
 
 1. `place = { x, z, yaw, y }` (all optional): pelvis XZ (m), heading (deg, 0 = +Z, + toward +X) and pelvis height (m)
-   in the slot frame, so the poses of one chain share a frame (a bed, a chair, a ledge);
+   in the slot frame, so the poses of one chain share a frame (a bed, a chair, a ledge). With `base = <frame>` (a `clip:`
+   source) x, z and yaw place that frame of the take, and this one keeps its own offset and turn from it: the poses of
+   one stroke of a Kimodo take keep its weight shift;
 2. `joints = [["Chest", [x, y, z]], ...]`: local rotation offsets (deg), M = Rx(x) Ry(y) Rz(z) right-multiplied onto
    the joint's T-pose-convention local rotation;
 3. `ik = { hand_r = { height, forward, side }, ... }`: two-bone IK of hands (arm, forearm) and feet (thigh, shin) to a
@@ -67,7 +69,7 @@ PROP_KEYS = {"furniture", "params", "at", "yaw", "tilt", "tool", "up", "front"}
 GRIP_IK_KEYS = {"grip", "slide", "turn", "elbow", "prop"}  # turn: the wrist takes the grip's rotation; elbow: swivel (deg, + out)
 # A parameter expression (MQ10a params): "<name>", "<name>+<m>" or "<name>-<m>", e.g. place.y = "surface+0.05".
 PARAM_EXPR_RE = re.compile(r"^\s*([a-z_][a-z0-9_]*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$")
-PLACE_KEYS = {"x", "z", "yaw", "y"}
+PLACE_KEYS = {"x", "z", "yaw", "y", "base"}
 IK_KEYS = {"height", "forward", "side"}
 IK_CHAINS = {  # effector -> (upper, mid, end) SOMA-77 joints
     "hand_l": ("LeftArm", "LeftForeArm", "LeftHand"),
@@ -662,6 +664,16 @@ class PoseBook:
             raise PoseError(f"{src}: frame {k} outside the take ({len(local)} frames)")
         return local[k].copy(), root[k].astype(np.float64).copy(), {"path": str(path), "frame": k}, hid
 
+    def _from_base(self, src: str, base: int, local: np.ndarray, root: np.ndarray, pl: dict) -> dict:
+        """`place.base`: x, z and yaw are those of the take's frame `base`; this frame keeps its own offset and turn from it,
+        so the poses of one stroke keep the take's weight shift."""
+        if not src.startswith("clip:"):
+            raise PoseError("place.base is a frame of the pose's own `clip:` source")
+        bl, br, _, _ = self.frame(f"{src.rpartition('#')[0]}#{base}")
+        h, yaw = heading(bl, br), math.radians(pl.get("yaw", math.degrees(heading(bl, br))))
+        x, _, z = soma.rot_y(yaw - h) @ (root - br)
+        return {**pl, "x": pl.get("x", br[0]) + x, "z": pl.get("z", br[2]) + z, "yaw": math.degrees(yaw + heading(local, root) - h)}
+
     def _solids(self, fid: str, prm: dict, key: str) -> dict:
         """The furniture's boxes with the pose's parameters ('none' = the floor alone)."""
         if fid == "none":
@@ -816,6 +828,8 @@ class PoseBook:
         try:
             local, root, source, hub = self.frame(src)
             pl = {k: resolve(v, prm) for k, v in d.place.items()}
+            if "base" in pl:
+                pl = self._from_base(src, int(pl.pop("base")), local, root, pl)
             iks = {e: {k: resolve(x, prm) for k, x in t.items()} for e, t in d.ik.items() if "grip" not in t}
             grips = {e: t for e, t in d.ik.items() if "grip" in t}
             asserts = {k: (resolve(a, prm), resolve(b, prm)) for k, (a, b) in d.asserts.items()}

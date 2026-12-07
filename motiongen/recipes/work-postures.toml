@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Work postures (2026-12-07), step 1 of 2: Kimodo takes of the work itself, a quarry of whole-body postures. Key poses in
+# `poses-work.toml` take frames of them along one work cycle (`from = "clip:work2/_postures/...#<frame>"`) and put the hands
+# on the tool and the feet on the floor; the motion between them comes from MotionBricks (`work-moves-kimodo.toml`). Never
+# shipped as clips. Nothing is pinned: a held root takes the weight out of the posture.
+#   <Kimodo venv python> -m motiongen run motiongen/recipes/work-postures.toml --out "<packs>/generated/work2/_postures" --hub-root "<packs>/generated"
+
+[[activity]]
+id = "posture.knead.lean"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 6
+duration = 8.0
+prompt = "A baker stands at a table and kneads heavy dough with both hands, leaning the body weight forward onto straight arms with every push, then rocking back and folding the dough, over and over."
+
+[[activity]]
+id = "posture.knead.push"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 6
+duration = 8.0
+prompt = "A person with one foot in front of the other pushes down and forward hard with both hands on a waist high table, bending at the hips and the front knee, then pulls back, repeating the push."
+
+[[activity]]
+id = "posture.sweep.walk"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 6
+duration = 8.0
+prompt = "A person sweeps the floor with a long broom held in both hands, walking slowly forward, bending over and twisting the torso from side to side with each stroke."
+
+[[activity]]
+id = "posture.sweep.stroke"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 6
+duration = 8.0
+prompt = "A person stands with one foot forward and sweeps dirt across the floor with a broom, shifting the weight from one leg to the other and turning the hips and shoulders with every wide stroke."
+
+[[activity]]
+id = "posture.chop.wood"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 6
+duration = 8.0
+prompt = "A person chops wood with an axe held in both hands, swinging it high over the head and down hard onto a block, bending the knees and the hips deeply with each blow."
+
+[[activity]]
+id = "posture.chop.split"
+point = "ground"
+props = []
+phases = ["act"]
+variants = 6
+duration = 8.0
+prompt = "A strong person stands with the feet wide apart, lifts a heavy axe overhead with both hands, arching the back, then slams it down in front, squatting and folding forward, again and again."
