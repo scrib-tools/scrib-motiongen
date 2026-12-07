@@ -394,3 +394,37 @@ place = { x = 0.0, z = -0.85, yaw = 0 }
 joints = [["Hips", [15, 0, 0]], ["LeftLeg", [-15, 0, 0]], ["RightLeg", [-15, 0, 0]], ["Spine1", [10, 0, 0]], ["Spine2", [8, 0, 0]], ["Chest", [6, 0, 0]]]
 prop = { furniture = "chair", at = [0.0, 0.0, -0.4] }
 ik = { hand_l = { grip = "chair.push_in:left", slide = 1.0 }, hand_r = { grip = "chair.push_in:right", slide = 1.0 } }
+
+# --- Scrib OU5 floor / low-top pick-up and put-down (2026-12-07, batch use3). Hand target in the character frame (m,
+# `side` outward = the character's right for hand_r; slot frame +X = the user's left). A squat: pelvis lowered, feet kept
+# where they stand (foot IK), trunk leaning over the hand. Numbers are Guess, tuned by `motiongen poses`.
+[[pose]]
+id = "floor.reach.r"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, y = 0.48, yaw = 0 }
+joints = [["Hips", [52, 0, 0]], ["LeftLeg", [-52, 0, 0]], ["RightLeg", [-52, 0, 0]], ["Spine1", [10, 0, 0]], ["Spine2", [8, 0, 0]], ["Chest", [6, 0, 0]]]
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.08, forward = 0.42, side = 0.18 }, hand_l = { height = 0.30, forward = 0.30, side = 0.22 } }
+assert = { hand_r_height = [0.05, 0.10], lowest = [0.0, 0.1] }
+
+[[pose]]
+id = "lowtop.reach.r"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, y = 0.64, yaw = 0 }
+joints = [["Hips", [36, 0, 0]], ["LeftLeg", [-36, 0, 0]], ["RightLeg", [-36, 0, 0]], ["Spine1", [8, 0, 0]], ["Spine2", [6, 0, 0]], ["Chest", [4, 0, 0]]]
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.45, forward = 0.42, side = 0.18 }, hand_l = { height = 0.55, forward = 0.20, side = 0.22 } }
+assert = { hand_r_height = [0.44, 0.46], lowest = [0.0, 0.1] }
+
+[[pose]]
+id = "floor.reach.two"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, y = 0.54, yaw = 0 }
+joints = [["Hips", [42, 0, 0]], ["LeftLeg", [-42, 0, 0]], ["RightLeg", [-42, 0, 0]], ["Spine1", [8, 0, 0]], ["Spine2", [6, 0, 0]], ["Chest", [4, 0, 0]]]
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.25, forward = 0.40, side = 0.15 }, hand_l = { height = 0.25, forward = 0.40, side = 0.15 } }
+assert = { hand_r_height = [0.24, 0.26], hand_l_height = [0.24, 0.26], lowest = [0.0, 0.1] }
+
+[[pose]]
+id = "carry.bucket.two"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+ik = { hand_l = { height = 0.92, forward = 0.25, side = 0.15 }, hand_r = { height = 0.92, forward = 0.25, side = 0.15 } }
+assert = { trunk_pitch_deg = [0, 10] }
