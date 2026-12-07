@@ -428,3 +428,29 @@ from = "hub:stand.idle"
 place = { x = 0.0, z = 0.0, yaw = 0 }
 ik = { hand_l = { height = 0.92, forward = 0.25, side = 0.15 }, hand_r = { height = 0.92, forward = 0.25, side = 0.15 } }
 assert = { trunk_pitch_deg = [0, 10] }
+
+# A bucket on the floor taken by its raised handle (one hand, the rest as floor.reach.r): the hand at the handle height
+# 0.30 m (the object-use export gives the bail only as `top+0.02` of the prop, no absolute height: Guess).
+[[pose]]
+id = "floor.reach.bucket"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, y = 0.56, yaw = 0 }
+joints = [["Hips", [44, 0, 0]], ["LeftLeg", [-44, 0, 0]], ["RightLeg", [-44, 0, 0]], ["Spine1", [8, 0, 0]], ["Spine2", [6, 0, 0]], ["Chest", [4, 0, 0]]]
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.30, forward = 0.42, side = 0.18 }, hand_l = { height = 0.40, forward = 0.25, side = 0.22 } }
+assert = { hand_r_height = [0.29, 0.31], lowest = [0.0, 0.1] }
+
+# Approach / leave keys half way down (use3b2): the single contact key alone left a jerk spike of 400-700 m/s^3 in the last
+# 6 frames before the key (Kimodo reaches the one-frame key abruptly), so a key before and after it guides the descent.
+[[pose]]
+id = "floor.mid.r"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, y = 0.76, yaw = 0 }
+joints = [["Hips", [26, 0, 0]], ["LeftLeg", [-26, 0, 0]], ["RightLeg", [-26, 0, 0]], ["Spine1", [4, 0, 0]], ["Spine2", [3, 0, 0]], ["Chest", [2, 0, 0]]]
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.55, forward = 0.22, side = 0.20 }, hand_l = { height = 0.55, forward = 0.15, side = 0.24 } }
+
+[[pose]]
+id = "lowtop.mid.r"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, y = 0.84, yaw = 0 }
+joints = [["Hips", [18, 0, 0]], ["LeftLeg", [-18, 0, 0]], ["RightLeg", [-18, 0, 0]], ["Spine1", [4, 0, 0]], ["Spine2", [3, 0, 0]], ["Chest", [2, 0, 0]]]
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.68, forward = 0.22, side = 0.20 }, hand_l = { height = 0.70, forward = 0.12, side = 0.24 } }
