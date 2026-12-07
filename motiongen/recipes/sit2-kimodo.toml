@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib sit2 (2026-12-07), Kimodo route: the same stool enter as sit2-links.toml (MotionBricks), pinned on the same two
+# key poses (poses.toml "sit2": `stool.stand`, `stool.loop0`), the root on a path from the stand point to the seat (the
+# pelvis travels 0.513 m backwards, the body keeps facing +Z). Run with --out "<scrib>/animation packs/generated/sit2"
+# --hub-root "<scrib>/animation packs/generated".
+
+[[activity]]
+id = "seat.stool.b64.enter.front.kimodo"
+point = "ground"
+phases = ["act"]
+variants = 8
+duration = 1.8
+prompt = "A person standing with the back to a tall stool without a backrest steps back and sits down on it, then rests upright with the hands on the thighs. The feet stay planted."
+constraints.act = { start_pose = "pose:stool.stand", end_pose = "pose:stool.loop0", root = "path:0,0@0;0,-0.513@1.8" }

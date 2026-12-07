@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib sit2 (2026-12-07): sit-down and stand-up pieces that start / end exactly on frame 0 of the seated loop the game
+# plays (sources.ron `seat.stool.b64.loop` etc.), the stand key on the same feet (poses.toml "sit2": `*.stand` =
+# stand.idle with its ankles on the loop's). Stand point is in front of the seat, the body faces away from it and backs
+# onto it (travel -Z). Run with --out "<scrib>/animation packs/generated/sit2" --hub-root "<scrib>/animation packs/generated".
+
+[[pose_piece]]
+id = "seat.stool.b64.enter.front"
+keys = [
+  { pose = "pose:stool.stand", name = "Start" },
+  { pose = "pose:stool.loop0", name = "Sit", tokens = [10, 14] },
+]
+variants = [{}, { tokens = [8] }, { tokens = [10] }, { tokens = [11] }, { tokens = [12] }, { tokens = [13] }, { tokens = [14] }, { tokens = [16] }]

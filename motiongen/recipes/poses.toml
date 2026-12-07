@@ -463,3 +463,40 @@ place = { x = 0.0, z = 0.0, y = 0.50, yaw = 0 }
 joints = [["Hips", [52, 0, 0]], ["LeftLeg", [-52, 0, 0]], ["RightLeg", [-52, 0, 0]], ["Spine1", [10, 0, 0]], ["Spine2", [8, 0, 0]], ["Chest", [6, 0, 0]]]
 ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.10, forward = 0.42, side = 0.18 }, hand_l = { height = 0.30, forward = 0.30, side = 0.22 } }
 assert = { hand_r_height = [0.09, 0.11], lowest = [0.0, 0.1] }
+
+# --- Scrib sit2 (2026-12-07): enter and exit clips that start / end exactly on frame 0 of the loop the game plays
+# (sources.ron), the stand key on the same feet (BG-198: the sit1 takes slid their planted feet). `*.loop0` = that frame
+# placed at the slot origin facing +Z; `*.stand` = the stand.idle hub on the loop's feet (`at = "feet:"`).
+
+[[pose]]
+id = "stool.loop0"
+from = "clip:sit1/seat.stool.loop.rest.seat64/seat.stool.loop.rest.seat64.00.bvh#0"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+
+[[pose]]
+id = "stool.stand"
+from = "hub:stand.idle"
+stance = "pose:stool.loop0"  # ankles onto the loop's: planted feet, the hub is moved by the ankle spacing only
+at = "feet:stool.loop0"
+
+[[pose]]
+id = "bed.edge.loop0"
+from = "clip:holds1/seat.bed_edge.hold/act/seat.bed_edge.hold.act.ground0.06.bvh#0"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+
+[[pose]]
+id = "bed.edge.stand"
+from = "hub:stand.idle"
+stance = "pose:bed.edge.loop0"  # ankles onto the loop's: planted feet, the hub is moved by the ankle spacing only
+at = "feet:bed.edge.loop0"
+
+[[pose]]
+id = "chair54.loop0"
+from = "clip:sit1/seat.chair.loop.rest.seat54/seat.chair.loop.rest.seat54.00.bvh#0"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+
+[[pose]]
+id = "chair54.stand"
+from = "hub:stand.idle"
+stance = "pose:chair54.loop0"  # ankles onto the loop's: planted feet, the hub is moved by the ankle spacing only
+at = "feet:chair54.loop0"
