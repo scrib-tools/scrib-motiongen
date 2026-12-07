@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Scrib OU5 use3c (2026-12-07): the four one-hand floor clips of object-use-batch3b.toml with more time to descend (3.6 s,
+# contact 1.8 s pick-up / 2.0 s put-down, half-way keys 0.55 s either side) and the floor hand at 0.10 m on a shallower
+# squat (`floor.reach.r10`); the bucket keeps its 0.30 m handle height. Same prompts, seeds and ends as use3b.
+
+[[activity]]
+id = "use.pick_up.floor"
+point = "ground"
+props = ["cup"]
+phases = ["act"]
+variants = 8
+duration = 3.6
+prompt = "A person standing squats down, picks up a small object from the floor with the right hand, then stands up and holds it in front of the belly. The feet stay planted."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "pose:carry.cup", root = "fixed_xz", pose_keys = [{ pose = "pose:floor.mid.r", at = [1.25] }, { pose = "pose:floor.reach.r10", at = [1.8] }, { pose = "pose:floor.mid.r", at = [2.35] }] }
+
+[[activity]]
+id = "use.put_down.floor"
+point = "ground"
+props = ["cup"]
+phases = ["act"]
+variants = 8
+duration = 3.6
+prompt = "A person standing holding a small object in the right hand squats down, puts it on the floor, lets go, and stands up relaxed. The feet stay planted."
+constraints.act = { start_pose = "pose:carry.cup", end_pose = "hub:stand.idle", root = "fixed_xz", pose_keys = [{ pose = "pose:floor.mid.r", at = [1.45] }, { pose = "pose:floor.reach.r10", at = [2.0] }, { pose = "pose:floor.mid.r", at = [2.55] }] }
+
+[[activity]]
+id = "use.pick_up.floor.bucket"
+point = "ground"
+props = ["bucket"]
+phases = ["act"]
+variants = 8
+duration = 3.6
+prompt = "A person standing squats down, takes a bucket from the floor by its handle with the right hand, then stands up and lets it hang at the side, the arm straight. The feet stay planted."
+constraints.act = { start_pose = "hub:stand.idle", end_pose = "pose:carry.bucket", root = "fixed_xz", pose_keys = [{ pose = "pose:floor.mid.r", at = [1.25] }, { pose = "pose:floor.reach.bucket", at = [1.8] }, { pose = "pose:floor.mid.r", at = [2.35] }] }
+
+[[activity]]
+id = "use.put_down.floor.bucket"
+point = "ground"
+props = ["bucket"]
+phases = ["act"]
+variants = 8
+duration = 3.6
+prompt = "A person standing holding a bucket by its handle in the right hand at the side squats down, puts it on the floor, lets go, and stands up relaxed. The feet stay planted."
+constraints.act = { start_pose = "pose:carry.bucket", end_pose = "hub:stand.idle", root = "fixed_xz", pose_keys = [{ pose = "pose:floor.mid.r", at = [1.45] }, { pose = "pose:floor.reach.bucket", at = [2.0] }, { pose = "pose:floor.mid.r", at = [2.55] }] }

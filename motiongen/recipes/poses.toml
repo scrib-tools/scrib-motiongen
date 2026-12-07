@@ -454,3 +454,12 @@ from = "hub:stand.idle"
 place = { x = 0.0, z = 0.0, y = 0.84, yaw = 0 }
 joints = [["Hips", [18, 0, 0]], ["LeftLeg", [-18, 0, 0]], ["RightLeg", [-18, 0, 0]], ["Spine1", [4, 0, 0]], ["Spine2", [3, 0, 0]], ["Chest", [2, 0, 0]]]
 ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.68, forward = 0.22, side = 0.20 }, hand_l = { height = 0.70, forward = 0.12, side = 0.24 } }
+
+# use3c: the floor contact with the hand at 0.10 m (top of the 0.05-0.10 band) and the squat only as deep as that needs.
+[[pose]]
+id = "floor.reach.r10"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, y = 0.50, yaw = 0 }
+joints = [["Hips", [52, 0, 0]], ["LeftLeg", [-52, 0, 0]], ["RightLeg", [-52, 0, 0]], ["Spine1", [10, 0, 0]], ["Spine2", [8, 0, 0]], ["Chest", [6, 0, 0]]]
+ik = { foot_l = { height = 0.0705, forward = -0.0424, side = 0.1879 }, foot_r = { height = 0.0704, forward = -0.0824, side = 0.2283 }, hand_r = { height = 0.10, forward = 0.42, side = 0.18 }, hand_l = { height = 0.30, forward = 0.30, side = 0.22 } }
+assert = { hand_r_height = [0.09, 0.11], lowest = [0.0, 0.1] }

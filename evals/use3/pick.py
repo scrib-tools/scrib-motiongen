@@ -121,9 +121,13 @@ picks = {a: pick(r) for a, r in res.items()}
 (root / run / "picks.json").write_text(json.dumps(picks, indent=1), encoding="utf-8")
 oldpicks = None
 if old:
-    og = json.loads((root / old / "grades.json").read_text(encoding="utf-8"))
-    pf = root / old / "picks-object-use-batch3.json"
-    oldpicks = {a: measure(root / v["file"], og) for a, v in json.loads(pf.read_text(encoding="utf-8")).items()}
+    pf = root / old / "picks.json"  # a folder this script picked (its measures); else use3's first-batch picks file
+    if pf.exists():
+        oldpicks = json.loads(pf.read_text(encoding="utf-8"))
+    else:
+        og = json.loads((root / old / "grades.json").read_text(encoding="utf-8"))
+        pf = root / old / "picks-object-use-batch3.json"
+        oldpicks = {a: measure(root / v["file"], og) for a, v in json.loads(pf.read_text(encoding="utf-8")).items()}
 print("| clip | take | dur | contact s | hand cm (pre-snap) | drift / end cm | skate | jerk p99 | hips/chest/hand jerk +-0.3 s | old hips/chest/hand |")
 print("|---|---|---|---|---|---|---|---|---|---|")
 for a, p in picks.items():
@@ -133,4 +137,4 @@ for a, p in picks.items():
     o = oldpicks.get(a) if oldpicks else None
     ot = f"{o['hips_j']}/{o['chest_j']}/{o['hand_j']}" if o else "-"
     print(f"| {a} | {p['clip'][-2:]} | {p['dur']} | {p['contact']} | {p['herr']} ({max(p['snap'].values()) if p['snap'] else '-'}) | "
-          f"{p['drift']} / {p['enddrift']} | {p['skate']} | {p['jerk']} | {p['hips_j']}/{p['chest_j']}/{p['hand_j']} | {ot} |")
+          f"{p['drift']} / {p['enddrift']} | {p['skate']} | {p['jerk']} | {p['hips_j']}/{p['chest_j']}/{p['hand_j']} | {ot} |" + (f" {o['drift']}/{o['herr']}" if o else ""))
