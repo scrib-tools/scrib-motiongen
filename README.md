@@ -34,6 +34,8 @@ $PY -m motiongen triage <dir>                               #   grade them, mark
 $PY -m motiongen run  <recipes> --out <dir> --round 2          #   then the rest of the healthy groups
 $PY -m motiongen bench motiongen/recipes/seed.toml --out <dir>   # speed matrix: steps, batch, precision, postprocess
 $PY -m motiongen joints                                      # rewrite soma77_joints.txt
+# whole moves, enter + loop + exit (MotionBricks venv, see "moves" below):
+/c/mbtest/motionbricks/.venv/Scripts/python.exe -m motiongen moves motiongen/recipes/work-moves.toml --out "<scrib>/animation packs/generated/work1" --hub-root "<scrib>/animation packs/generated"
 # link pieces (MotionBricks venv, see "link" below):
 /c/mbtest/motionbricks/.venv/Scripts/python.exe -m motiongen link motiongen/recipes/links-spike.toml --out <dir> --hub-root "<scrib>/animation packs/generated"
 ```
@@ -196,6 +198,46 @@ bed, wall (lean back), counter (lean on the top). `trunk_pitch_deg` is unsigned 
 wall gets its direction from `foot_l_forward` / `foot_r_forward` asserts. First ambient batch (Scrib MQ23):
 `recipes/life-batch1.toml` (22 free-standing actions from and to the stand hub, two MQ9 rounds) and
 `recipes/life-furniture-links.toml` (wall, counter, bench, bed-edge chains).
+
+## moves: a whole move from one recipe (enter, loop, exit)
+
+`motiongen moves <recipe> --out <dir> --hub-root <packs/generated> [--only <glob>] [--force] [--finish-only]` generates each
+`[[move]]` as one chain (enter, two laps, exit) with MotionBricks and finishes it (`moves.py`). What it does that a
+`pose_piece` + `clean` does not:
+
+- **Hands stay on the tool.** The tool gets its own path through the keys; in every frame each hand is put on its grip of it,
+  so two hands on one tool keep their distance. Where an arm would not reach between two keys, the body goes along (`lean_cm`).
+- **A real loop.** The loop is the second lap, filtered and timed as a cycle: its last frame is its first, at the same speed.
+  The enter and the exit flow into and out of it.
+- **Feet step.** A foot that is in another place at the next key (1 cm, or 4 deg of turn) lifts and steps there, one foot after
+  the other (`step = "lr" | "rl" | "both"`); every other foot stays on its ball.
+- **The game's rows.** `<take>.sources.ron` beside each take: file, sha256, slot, marks (`attach`, `release`, `hit`), ready to
+  paste into Scrib's `sources.ron`.
+
+One more move takes three files: the tool in `recipes/tools.toml` (a box and where each palm goes; skip it if the game's
+object-use export has the class), its key poses in `recipes/poses-work.toml`, the order and timing in a `[[move]]`
+(`recipes/work-moves.toml`, whose header explains every key). Key poses for work say four things: `place` (pelvis) and
+`joints` (how far the trunk bends), `feet = { l = [x, z, yaw, heel], r = [..] }` (the ball of the foot; `heel` deg raised),
+`prop = { tool, at, up, front }` with `ik = { hand_r = { grip = "<tool>:right" } }`, and `look = [x, y, z]`. A hand may hold
+its own second object (`ik.hand_l.prop`). `motiongen poses <ids>` prints each arm's reach (over 0.98 the hand will not get
+there) and wrist bend.
+
+```toml
+[[move]]
+id = "work.stir"
+enter = [{ pose = "pose:work.stand", name = "Stand" }, { pose = "pose:stir.near", name = "Grasp", tokens = 11, hold_s = 0.15, event = "attach" }]
+loop = [{ pose = "pose:stir.right", name = "Right", tokens = 7, play_s = 0.6, flow = true }, ...]   # 2+ keys
+exit = [{ pose = "pose:stir.near", name = "Place", tokens = 8, event = "release" }, { pose = "pose:work.stand", name = "StandEnd", tokens = 11 }]
+variants = [{}, { pace = 0.7 }]          # the takes; also poses = { "a" = "b" }, play_s = { Right = 0.8 }
+# act = [..] instead of enter / loop / exit: a move that plays once (the chair scoot)
+```
+
+Output: `<out>/<id>/<id>.NN.bvh` (enter + 3 laps + exit, to watch; the clip browser opens `<out>`), the parts the rows name in
+`<out>/_parts/`, the raw chains in `<out>/_raw/`, the checks in `<out>/moves.json`. `BROKEN` = a hand off its tool, a sliding
+foot, a joint that jumps, a limb through the body or the furniture, a seam that jumps (`LIMITS` in `moves.py`, guesses). The
+checks only say what is broken; they say nothing about how a move looks. Usual causes: the tool's path passes too close to the
+shoulder (the elbow flips) or out of reach: bow it with `arc`, or move a key. Strike frames (`hit`) are left out of the
+joint-jump check. After a change to a pose or `tokens`: `--force`; after timing, `arc` or `step` only: `--finish-only`.
 
 ## link: MotionBricks link pieces (MG8)
 

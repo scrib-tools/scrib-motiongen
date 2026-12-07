@@ -121,7 +121,7 @@ class Frame:
 
 
 def _frame(d) -> Frame:
-    return Frame(np.asarray(d.get("t", [0, 0, 0]), float), rot_xyz_deg(d.get("r", [0, 0, 0])))
+    return Frame(np.asarray(d.get("t", [0, 0, 0]), float), d["m"] if "m" in d else rot_xyz_deg(d.get("r", [0, 0, 0])))
 
 
 class ObjectUse:
@@ -229,9 +229,11 @@ class ObjectUse:
         """The wrist position (m) and the palm's rotation (hand frame: +X thumb side of the right hand, +Y fingers,
         +Z out of the palm) in a slot frame, the prop's class frame turned `yaw` about +Y, then tipped `tilt` (deg, +
         tips its top toward the user, -Z) about the slot's X axis, its origin at `at`."""
-        r = _axis_angle(np.array([1.0, 0.0, 0.0]), math.radians(-tilt)) @ _axis_angle(np.array([0.0, 1.0, 0.0]), math.radians(yaw))
-        return (np.asarray(at, float) + r @ self.wrist(use_id, grip, lo, hi, side=side).t,
-                r @ self.palm(use_id, grip, lo, hi).r)
+        return self.grip_on(use_id, grip, side, lo, hi, Frame(np.asarray(at, float), yaw_tilt(yaw, tilt)))
+
+    def grip_on(self, use_id: str, grip: str, side: str, lo, hi, prop: Frame) -> tuple[np.ndarray, np.ndarray]:
+        """`grip_in_slot` for a prop whose class frame is `prop` in the slot frame."""
+        return (prop.t + prop.r @ self.wrist(use_id, grip, lo, hi, side=side).t, prop.r @ self.palm(use_id, grip, lo, hi).r)
 
     def slide(self, use_id: str) -> np.ndarray:
         """The prop's full slide in the class frame (zero when the use does not slide)."""
@@ -240,6 +242,48 @@ class ObjectUse:
             s = pm["slide"]
             return parse_axis(s["axis"]) * float(s["distance"])
         return np.zeros(3)
+
+
+def yaw_tilt(yaw: float, tilt: float) -> np.ndarray:
+    """A prop's rotation in the slot frame: turned `yaw` (deg) about +Y, then tipped `tilt` (deg) about the slot's X."""
+    return _axis_angle(np.array([1.0, 0.0, 0.0]), math.radians(-tilt)) @ _axis_angle(np.array([0.0, 1.0, 0.0]), math.radians(yaw))
+
+
+def basis(second, third) -> np.ndarray:
+    """The rotation whose +Y is along `second` and whose +Z is as near `third` as that allows."""
+    y = np.asarray(second, float) / np.linalg.norm(second)
+    z = np.asarray(third, float) - y * float(np.dot(y, third))
+    if np.linalg.norm(z) < 1e-6:
+        raise ObjectUseError(f"directions {list(second)} and {list(third)} are parallel")
+    z = z / np.linalg.norm(z)
+    return np.stack([np.cross(y, z), y, z], 1)
+
+
+DEFAULT_TOOLS = Path(__file__).resolve().parent / "recipes" / "tools.toml"
+TOOL_KEYS = {"id", "min", "max", "grips", "notes"}
+TOOL_GRIP_KEYS = {"at", "fingers", "out", "curl"}
+
+
+def load_tools(path: Path = DEFAULT_TOOLS) -> dict[str, dict]:
+    """`recipes/tools.toml`: work tools the game's export does not have yet, as a box and its grips (`at` = the palm's
+    centre, `fingers` and `out` = the directions of the fingers and out of the palm, tool frame)."""
+    out: dict[str, dict] = {}
+    for t in tomllib.loads(Path(path).read_text(encoding="utf-8")).get("tool", []):
+        bad = set(t) - TOOL_KEYS or {k for g in t.get("grips", {}).values() for k in set(g) - TOOL_GRIP_KEYS}
+        if bad or not isinstance(t.get("id"), str) or t["id"] in out or not t.get("grips"):
+            raise ObjectUseError(f"{path}: tool {t.get('id')!r}: needs a new id, min, max and grips; unknown keys {sorted(bad)}")
+        out[t["id"]] = t
+    return out
+
+
+def add_tools(ou: ObjectUse, tools: dict[str, dict]) -> ObjectUse:
+    """The tools as classes and uses of the table (the use id = the tool id); an id the game has is the game's."""
+    for tid, t in tools.items():
+        if tid not in ou.classes:
+            ou.classes[tid] = {}
+            ou.uses[tid] = {"grips": {h: {"at": g["at"], "curl": g.get("curl", 0.9), "palm": {"m": basis(g["fingers"], g["out"])}}
+                                      for h, g in t["grips"].items()}}
+    return ou
 
 
 _CACHE: dict = {}
@@ -252,7 +296,7 @@ def from_env() -> ObjectUse:
         raise ObjectUseError(f"set {ENV} to the file `bevyrrowind data export object-use` wrote")
     key = (path, Path(path).stat().st_mtime_ns)
     if _CACHE.get("key") != key:
-        _CACHE["key"], _CACHE["ou"] = key, ObjectUse.load(path)
+        _CACHE["key"], _CACHE["ou"] = key, add_tools(ObjectUse.load(path), load_tools())
     return _CACHE["ou"]
 
 

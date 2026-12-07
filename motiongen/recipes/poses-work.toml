@@ -1,0 +1,455 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Key poses of the work moves (2026-12-07; `work-moves.toml`). One frame: the worker's pelvis near the origin, +Z ahead, left =
+# +X. Each pose is a frame of one of our Kimodo takes, bent (`joints`, deg: x forward, y toward the left, z toward the right
+# side), its feet put on the floor (`feet = [x, z, yaw, heel]`, the ball of the foot), its hands on a tool (`tools.toml`) and
+# its eyes on the work (`look`). `motiongen poses <ids>` prints reach (keep under 0.98) and how far each wrist bends.
+
+[[pose]]
+id = "work.stand"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+
+# --- knead: both hands heavy on the dough, the whole body rocks from the ankles. Table top 0.86.
+[[pose]]
+id = "knead.back"
+from = "hub:stand.idle"
+place = { x = 0.0, z = -0.03, yaw = 0, y = 0.965 }
+joints = [["Hips", [8, 0, 0]], ["Spine1", [3, 0, 0]], ["Spine2", [3, 0, 0]], ["Chest", [3, 0, 0]]]
+feet = { l = [0.13, 0.12, 8], r = [-0.15, -0.06, -14] }
+prop = { tool = "dough", at = [0.0, 0.86, 0.43], up = [0, 1, 0.25], front = [0, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 12 }, hand_r = { grip = "dough:right", elbow = 12 } }
+look = [0.0, 0.88, 0.42]
+
+[[pose]]
+id = "knead.push"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.08, yaw = 0, y = 0.95 }
+joints = [["Hips", [17, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [4, 0, 0]], ["Chest", [3, 0, 0]]]
+feet = { l = [0.13, 0.12, 8], r = [-0.15, -0.06, -14, 16] }
+prop = { tool = "dough", at = [0.0, 0.83, 0.64], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 6 }, hand_r = { grip = "dough:right", elbow = 6 } }
+look = [0.0, 0.88, 0.58]
+
+[[pose]]
+id = "knead.push.deep"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.10, yaw = 0, y = 0.94 }
+joints = [["Hips", [22, 0, 0]], ["Spine1", [6, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [3, 0, 0]]]
+feet = { l = [0.13, 0.12, 8], r = [-0.15, -0.06, -14, 16] }
+prop = { tool = "dough", at = [0.0, 0.82, 0.72], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 6 }, hand_r = { grip = "dough:right", elbow = 6 } }
+look = [0.0, 0.88, 0.58]
+
+[[pose]]
+id = "knead.turn"
+from = "hub:stand.idle"
+place = { x = 0.02, z = -0.03, yaw = 0, y = 0.965 }
+joints = [["Hips", [8, 5, 2]], ["Spine1", [3, 5, 2]], ["Spine2", [3, 5, 0]], ["Chest", [3, 4, 0]]]
+feet = { l = [0.13, 0.12, 8], r = [-0.15, -0.06, -14] }
+prop = { tool = "dough", at = [0.05, 0.89, 0.43], up = [-0.35, 1, 0.2], front = [0.5, 0, 1] }
+ik = { hand_l = { grip = "dough:left", elbow = 14 }, hand_r = { grip = "dough:right", elbow = 18 } }
+look = [0.04, 0.88, 0.40]
+
+# --- roll: the pin goes far out over the table and back to the belly, on one height. Table top 0.86.
+[[pose]]
+id = "roll.near"
+from = "hub:stand.idle"
+place = { x = 0.0, z = -0.04, yaw = 0, y = 0.975 }
+joints = [["Hips", [5, 0, 0]], ["Spine1", [2, 0, 0]], ["Spine2", [2, 0, 0]], ["Chest", [2, 0, 0]]]
+feet = { l = [0.17, 0.06, 12], r = [-0.15, 0.10, -8] }
+prop = { tool = "rolling_pin", at = [0.0, 0.91, 0.38], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_l = { grip = "rolling_pin:left", elbow = 22 }, hand_r = { grip = "rolling_pin:right", elbow = 22 } }
+look = [0.0, 0.86, 0.45]
+
+[[pose]]
+id = "roll.far"
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.04, yaw = 0, y = 0.955 }
+joints = [["Hips", [24, 0, 0]], ["Spine1", [6, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.17, 0.06, 12, 8], r = [-0.15, 0.10, -8, 8] }
+prop = { tool = "rolling_pin", at = [0.0, 0.91, 0.755], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_l = { grip = "rolling_pin:left", elbow = 8 }, hand_r = { grip = "rolling_pin:right", elbow = 8 } }
+look = [0.0, 0.86, 0.75]
+
+[[pose]]
+id = "roll.far.left"
+from = "hub:stand.idle"
+place = { x = 0.03, z = 0.03, yaw = 0, y = 0.955 }
+joints = [["Hips", [21, 7, 0]], ["Spine1", [6, 5, 0]], ["Spine2", [5, 5, 0]], ["Chest", [4, 4, 0]]]
+feet = { l = [0.17, 0.06, 12], r = [-0.15, 0.10, -8, 14] }
+prop = { tool = "rolling_pin", at = [0.17, 0.91, 0.70], up = [0, 1, 0], front = [0.45, 0, 1] }
+ik = { hand_l = { grip = "rolling_pin:left", elbow = 10 }, hand_r = { grip = "rolling_pin:right", elbow = 8 } }
+look = [0.18, 0.86, 0.68]
+
+# --- hammer: left foot forward, the left hand holds the piece with tongs, the hammer goes up past the ear. Anvil top 0.78.
+[[pose]]
+id = "hammer.up"
+from = "hub:stand.idle"
+place = { x = -0.06, z = -0.06, yaw = -18, y = 0.955 }
+joints = [["Hips", [6, -6, 0]], ["Spine1", [2, -9, 2]], ["Spine2", [2, -9, 2]], ["Chest", [0, -8, 2]]]
+feet = { l = [0.15, 0.24, 6], r = [-0.20, -0.16, -38] }
+prop = { tool = "smith_hammer", at = [-0.36, 1.52, 0.06], up = [0.15, 0.85, -0.5], front = [0, 0.5, 0.85] }
+ik = { hand_r = { grip = "smith_hammer:right", elbow = 10 }, hand_l = { grip = "tongs:left", elbow = 12, prop = { tool = "tongs", at = [0.16, 0.93, 0.30], up = [-0.35, -0.2, 1], front = [0, -1, 0] } } }
+look = [0.0, 0.80, 0.58]
+
+[[pose]]
+id = "hammer.hit"
+from = "hub:stand.idle"
+place = { x = -0.01, z = 0.03, yaw = -8, y = 0.925 }
+joints = [["Hips", [15, 4, 0]], ["Spine1", [5, 6, 0]], ["Spine2", [4, 6, 0]], ["Chest", [4, 5, 0]]]
+feet = { l = [0.15, 0.24, 6], r = [-0.20, -0.16, -38, 14] }
+prop = { tool = "smith_hammer", at = [-0.08, 0.86, 0.47], up = [0.15, -0.02, 1], front = [0, -1, 0] }
+ik = { hand_r = { grip = "smith_hammer:right", elbow = 14 }, hand_l = { grip = "tongs:left", elbow = 12, prop = { tool = "tongs", at = [0.16, 0.93, 0.30], up = [-0.35, -0.2, 1], front = [0, -1, 0] } } }
+look = [0.0, 0.80, 0.58]
+
+[[pose]]
+id = "hammer.low"  # a lighter blow starts from the shoulder
+from = "pose:hammer.hit"
+joints = [["Hips", [-5, -3, 0]], ["Spine1", [-3, -6, 0]], ["Spine2", [-2, -6, 0]], ["Chest", [-2, -5, 0]]]
+feet = { l = [0.15, 0.24, 6], r = [-0.20, -0.16, -38, 8] }
+prop = { tool = "smith_hammer", at = [-0.30, 1.28, 0.38], up = [0.1, 0.95, 0.15], front = [0, -0.15, 0.95] }
+ik = { hand_r = { grip = "smith_hammer:right", elbow = 8 }, hand_l = { grip = "tongs:left", elbow = 12, prop = { tool = "tongs", at = [0.16, 0.93, 0.30], up = [-0.35, -0.2, 1], front = [0, -1, 0] } } }
+look = [0.0, 0.80, 0.58]
+
+# --- saw: bent low over a plank on a trestle, the left hand leans on it, the arm pulls past the hip. Trestle top 0.62.
+[[pose]]
+id = "saw.back"
+from = "hub:stand.idle"
+place = { x = -0.04, z = -0.14, yaw = -22, y = 0.86 }
+joints = [["Hips", [32, 0, 0]], ["Spine1", [5, -6, 0]], ["Spine2", [5, -6, 0]], ["Chest", [4, -6, 0]]]
+feet = { l = [0.16, 0.20, 4], r = [-0.22, -0.30, -42] }
+prop = { tool = "saw", at = [-0.20, 0.86, 0.14], up = [0.08, -0.42, 1], front = [0, -1, -0.42] }
+ik = { hand_r = { grip = "saw:right", elbow = 6 }, hand_l = { grip = "rest:left", elbow = 8, prop = { tool = "rest", at = [0.18, 0.62, 0.46], up = [0, 1, 0], front = [-0.45, 0, 1] } } }
+look = [-0.12, 0.64, 0.60]
+
+[[pose]]
+id = "saw.front"
+from = "hub:stand.idle"
+place = { x = -0.03, z = -0.06, yaw = -18, y = 0.84 }
+joints = [["Hips", [38, 2, 0]], ["Spine1", [7, 3, 0]], ["Spine2", [6, 3, 0]], ["Chest", [4, 3, 0]]]
+feet = { l = [0.16, 0.20, 4], r = [-0.22, -0.30, -42, 10] }
+prop = { tool = "saw", at = [-0.16, 0.70, 0.56], up = [0.08, -0.42, 1], front = [0, -1, -0.42] }
+ik = { hand_r = { grip = "saw:right", elbow = 4 }, hand_l = { grip = "rest:left", elbow = 8, prop = { tool = "rest", at = [0.18, 0.62, 0.46], up = [0, 1, 0], front = [-0.45, 0, 1] } } }
+look = [-0.12, 0.64, 0.66]
+
+[[pose]]
+id = "saw.mid"
+from = "hub:stand.idle"
+place = { x = -0.03, z = -0.06, yaw = -18, y = 0.84 }
+joints = [["Hips", [36, 1, 0]], ["Spine1", [6, 1, 0]], ["Spine2", [6, 1, 0]], ["Chest", [4, 1, 0]]]
+feet = { l = [0.16, 0.20, 4], r = [-0.22, -0.30, -42, 10] }
+prop = { tool = "saw", at = [-0.17, 0.745, 0.45], up = [0.08, -0.42, 1], front = [0, -1, -0.42] }
+ik = { hand_r = { grip = "saw:right", elbow = 4 }, hand_l = { grip = "rest:left", elbow = 8, prop = { tool = "rest", at = [0.18, 0.62, 0.46], up = [0, 1, 0], front = [-0.45, 0, 1] } } }
+look = [-0.12, 0.64, 0.66]
+
+# --- chop: feet wide, the axe from the block over the head and down with bent knees. Block top 0.50.
+[[pose]]
+id = "chop.up"
+from = "hub:stand.idle"
+place = { x = 0.0, z = -0.06, yaw = 0, y = 0.955 }
+joints = [["Hips", [-2, 0, 0]], ["Spine1", [-5, 0, 0]], ["Spine2", [-6, 0, 0]], ["Chest", [-6, 0, 0]]]
+feet = { l = [0.25, 0.04, 22], r = [-0.25, -0.06, -24] }
+prop = { tool = "axe", at = [0.0, 1.78, 0.10], up = [0, 0.35, -1], front = [0, 1, 0.35] }
+ik = { hand_l = { grip = "axe:left", elbow = 10 }, hand_r = { grip = "axe:right", elbow = 10 } }
+look = [0.0, 0.6, 0.85]
+
+[[pose]]
+id = "chop.hit"
+from = "hub:stand.idle"
+place = { x = 0.0, z = -0.14, yaw = 0, y = 0.80 }
+joints = [["Hips", [34, 0, 0]], ["Spine1", [12, 0, 0]], ["Spine2", [11, 0, 0]], ["Chest", [8, 0, 0]]]
+feet = { l = [0.25, 0.04, 22], r = [-0.25, -0.06, -24] }
+prop = { tool = "axe", at = [0.0, 0.67, 0.33], up = [0, -0.06, 1], front = [0, -1, -0.06] }
+ik = { hand_l = { grip = "axe:left", elbow = 6 }, hand_r = { grip = "axe:right", elbow = 6 } }
+look = [0.0, 0.5, 0.95]
+
+[[pose]]
+id = "chop.lift"  # the axe pulled free and drawn in to the waist
+from = "hub:stand.idle"
+place = { x = -0.03, z = -0.06, yaw = 0, y = 0.90 }
+joints = [["Hips", [12, -5, 0]], ["Spine1", [6, -5, 0]], ["Spine2", [5, -5, 0]], ["Chest", [4, -5, 0]]]
+feet = { l = [0.25, 0.04, 22], r = [-0.25, -0.06, -24] }
+prop = { tool = "axe", at = [0.08, 0.95, 0.30], up = [-0.35, 0.55, 0.75], front = [0, -0.8, 0.55] }
+ik = { hand_l = { grip = "axe:left", elbow = 10 }, hand_r = { grip = "axe:right", elbow = 14 } }
+look = [0.0, 0.5, 0.90]
+
+# --- stir: at ease, weight on one leg, slow circles; the left hand leans on the hearth's edge. Pot rim 0.82.
+[[pose]]
+id = "stir.far"
+from = "hub:stand.idle"
+place = { x = 0.05, z = 0.02, yaw = 6, y = 0.975 }
+joints = [["Hips", [6, 0, 3]], ["Spine1", [3, 2, -2]], ["Spine2", [3, 2, -2]], ["Chest", [3, 2, -2]]]
+feet = { l = [0.12, 0.10, 14], r = [-0.14, 0.04, -20, 10] }
+prop = { tool = "spoon", at = [-0.12, 1.04, 0.54], up = [0.12, -1, 0.10], front = [0, 0.1, 1] }
+ik = { hand_r = { grip = "spoon:right", elbow = -14 }, hand_l = { grip = "rest:left", elbow = 14, prop = { tool = "rest", at = [0.34, 0.86, 0.26], up = [0, 1, 0], front = [-0.3, 0, 1] } } }
+look = [0.0, 0.80, 0.55]
+
+[[pose]]
+id = "stir.left"
+from = "pose:stir.far"
+joints = [["Spine1", [0, 3, 0]], ["Spine2", [0, 3, 0]], ["Chest", [0, 3, 0]]]
+feet = { l = [0.12, 0.10, 14], r = [-0.14, 0.04, -20, 10] }
+prop = { tool = "spoon", at = [-0.03, 1.04, 0.46], up = [0.05, -1, 0.12], front = [0, 0.1, 1] }
+ik = { hand_r = { grip = "spoon:right", elbow = 0 }, hand_l = { grip = "rest:left", prop = { tool = "rest", at = [0.34, 0.86, 0.26], up = [0, 1, 0], front = [-0.3, 0, 1] } } }
+look = [0.0, 0.80, 0.50]
+
+[[pose]]
+id = "stir.near"
+from = "pose:stir.far"
+place = { x = 0.04, z = 0.0, yaw = 6, y = 0.975 }
+joints = [["Hips", [-2, -2, 0]], ["Spine1", [-1, -1, 0]], ["Spine2", [-1, -1, 0]], ["Chest", [-1, -1, 0]]]
+feet = { l = [0.12, 0.10, 14], r = [-0.14, 0.04, -20, 10] }
+prop = { tool = "spoon", at = [-0.13, 1.05, 0.38], up = [0.10, -1, 0.22], front = [0, 0.2, 1] }
+ik = { hand_r = { grip = "spoon:right", elbow = 0 }, hand_l = { grip = "rest:left", prop = { tool = "rest", at = [0.34, 0.86, 0.26], up = [0, 1, 0], front = [-0.3, 0, 1] } } }
+look = [0.0, 0.80, 0.50]
+
+[[pose]]
+id = "stir.right"
+from = "pose:stir.far"
+joints = [["Spine1", [0, -4, 0]], ["Spine2", [0, -4, 0]], ["Chest", [0, -3, 0]]]
+feet = { l = [0.12, 0.10, 14], r = [-0.14, 0.04, -20, 10] }
+prop = { tool = "spoon", at = [-0.22, 1.04, 0.46], up = [0.22, -1, 0.14], front = [0, 0.1, 1] }
+ik = { hand_r = { grip = "spoon:right", elbow = 0 }, hand_l = { grip = "rest:left", prop = { tool = "rest", at = [0.34, 0.86, 0.26], up = [0, 1, 0], front = [-0.3, 0, 1] } } }
+look = [0.0, 0.80, 0.52]
+
+# --- wipe: folded over the table on the left arm, the right arm sweeps wide. Table top 0.80.
+[[pose]]
+id = "wipe.right"
+from = "hub:stand.idle"
+place = { x = 0.02, z = 0.02, yaw = 0, y = 0.945 }
+joints = [["Hips", [30, -6, 0]], ["Spine1", [8, -6, 0]], ["Spine2", [7, -6, 0]], ["Chest", [5, -6, 0]]]
+feet = { l = [0.16, 0.10, 10], r = [-0.18, -0.08, -18, 10] }
+prop = { tool = "cloth", at = [-0.36, 0.80, 0.50], up = [0, 1, 0], front = [-0.45, 0, 1] }
+ik = { hand_r = { grip = "cloth:right", elbow = 12 }, hand_l = { grip = "rest:left", elbow = 10, prop = { tool = "rest", at = [0.24, 0.80, 0.40], up = [0, 1, 0], front = [-0.35, 0, 1] } } }
+look = [-0.30, 0.80, 0.60]
+
+[[pose]]
+id = "wipe.far"
+from = "hub:stand.idle"
+place = { x = 0.02, z = 0.07, yaw = 0, y = 0.935 }
+joints = [["Hips", [38, 2, 0]], ["Spine1", [9, 2, 0]], ["Spine2", [8, 2, 0]], ["Chest", [6, 2, 0]]]
+feet = { l = [0.16, 0.10, 10], r = [-0.18, -0.08, -18, 24] }
+prop = { tool = "cloth", at = [-0.12, 0.80, 0.86], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_r = { grip = "cloth:right", elbow = 10 }, hand_l = { grip = "rest:left", elbow = 10, prop = { tool = "rest", at = [0.24, 0.80, 0.40], up = [0, 1, 0], front = [-0.35, 0, 1] } } }
+look = [-0.10, 0.80, 0.85]
+
+[[pose]]
+id = "wipe.left"
+from = "hub:stand.idle"
+place = { x = 0.04, z = 0.03, yaw = 0, y = 0.945 }
+joints = [["Hips", [30, 8, 0]], ["Spine1", [8, 7, 0]], ["Spine2", [7, 7, 0]], ["Chest", [5, 7, 0]]]
+feet = { l = [0.16, 0.10, 10], r = [-0.18, -0.08, -18, 20] }
+prop = { tool = "cloth", at = [0.08, 0.80, 0.66], up = [0, 1, 0], front = [0.45, 0, 1] }
+ik = { hand_r = { grip = "cloth:right", elbow = 10 }, hand_l = { grip = "rest:left", elbow = 10, prop = { tool = "rest", at = [0.24, 0.80, 0.40], up = [0, 1, 0], front = [-0.35, 0, 1] } } }
+look = [0.10, 0.80, 0.65]
+
+[[pose]]
+id = "wipe.near"
+from = "hub:stand.idle"
+place = { x = 0.03, z = 0.0, yaw = 0, y = 0.955 }
+joints = [["Hips", [24, 0, 0]], ["Spine1", [7, 0, 0]], ["Spine2", [6, 0, 0]], ["Chest", [5, 0, 0]]]
+feet = { l = [0.16, 0.10, 10], r = [-0.18, -0.08, -18, 10] }
+prop = { tool = "cloth", at = [-0.16, 0.80, 0.42], up = [0, 1, 0], front = [0.1, 0, 1] }
+ik = { hand_r = { grip = "cloth:right", elbow = 16 }, hand_l = { grip = "rest:left", elbow = 10, prop = { tool = "rest", at = [0.24, 0.80, 0.40], up = [0, 1, 0], front = [-0.35, 0, 1] } } }
+look = [-0.10, 0.80, 0.55]
+
+# --- sweep: the broom crosses the body from right to left, the trunk turns with it.
+[[pose]]
+id = "sweep.right"
+from = "hub:stand.idle"
+place = { x = -0.05, z = -0.02, yaw = -14, y = 0.955 }
+joints = [["Hips", [10, -6, 0]], ["Spine1", [6, -8, 0]], ["Spine2", [6, -8, 0]], ["Chest", [5, -8, 0]]]
+feet = { l = [0.14, 0.16, 8], r = [-0.20, -0.10, -34] }
+prop = { tool = "sweeping_broom", at = [-0.52, 0.0, 0.62], up = [0.36, 1, -0.34], front = [-0.5, 0.3, 1] }
+ik = { hand_l = { grip = "sweeping_broom:left", elbow = 14 }, hand_r = { grip = "sweeping_broom:right", elbow = 10 } }
+look = [-0.55, 0.0, 0.80]
+
+[[pose]]
+id = "sweep.left"
+from = "hub:stand.idle"
+place = { x = 0.04, z = 0.05, yaw = 6, y = 0.95 }
+joints = [["Hips", [13, 6, 0]], ["Spine1", [7, 8, 0]], ["Spine2", [6, 8, 0]], ["Chest", [5, 8, 0]]]
+feet = { l = [0.14, 0.16, 8], r = [-0.20, -0.10, -34, 18] }
+prop = { tool = "sweeping_broom", at = [0.22, 0.0, 0.86], up = [-0.10, 1, -0.46], front = [0.3, 0.4, 1] }
+ik = { hand_l = { grip = "sweeping_broom:left", elbow = 14 }, hand_r = { grip = "sweeping_broom:right", elbow = 8 } }
+look = [0.15, 0.0, 0.95]
+
+[[pose]]
+id = "sweep.lift"  # back to the right with the bristles off the floor
+from = "hub:stand.idle"
+place = { x = 0.0, z = 0.01, yaw = -4, y = 0.965 }
+joints = [["Hips", [9, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.14, 0.16, 8], r = [-0.20, -0.10, -34, 6] }
+prop = { tool = "sweeping_broom", at = [-0.20, 0.10, 0.74], up = [0.12, 1, -0.42], front = [-0.1, 0.4, 1] }
+ik = { hand_l = { grip = "sweeping_broom:left", elbow = 14 }, hand_r = { grip = "sweeping_broom:right", elbow = 8 } }
+look = [-0.35, 0.0, 0.85]
+
+# --- write: on a chair (seat 0.48) at a desk (top 0.74), bowed over the page; the pen travels a line, dips, starts the next.
+[[pose]]
+id = "write.sit"
+from = "clip:sit1/seat.chair.loop.rest.seat48/seat.chair.loop.rest.seat48.00.bvh#0"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+
+[[pose]]
+id = "write.left"
+from = "pose:write.sit"
+joints = [["Hips", [20, 0, 0]], ["Spine1", [9, 2, 0]], ["Spine2", [8, 2, 0]], ["Chest", [6, 2, 0]]]
+feet = "pose:write.sit"
+prop = { tool = "quill", at = [0.03, 0.74, 0.47], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_r = { grip = "quill:right", elbow = 14 }, hand_l = { grip = "rest:left", elbow = 12, prop = { tool = "rest", at = [0.17, 0.74, 0.43], up = [0, 1, 0], front = [-0.7, 0, 1] } } }
+look = [0.02, 0.74, 0.46]
+
+[[pose]]
+id = "write.right"
+from = "pose:write.sit"
+joints = [["Hips", [20, 0, 0]], ["Spine1", [9, -1, 0]], ["Spine2", [8, -1, 0]], ["Chest", [6, -1, 0]]]
+feet = "pose:write.sit"
+prop = { tool = "quill", at = [-0.13, 0.74, 0.47], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_r = { grip = "quill:right", elbow = 16 }, hand_l = { grip = "rest:left", elbow = 12, prop = { tool = "rest", at = [0.17, 0.74, 0.43], up = [0, 1, 0], front = [-0.7, 0, 1] } } }
+look = [-0.12, 0.74, 0.46]
+
+[[pose]]
+id = "write.dip"
+from = "pose:write.sit"
+joints = [["Hips", [17, 0, 0]], ["Spine1", [7, -4, 0]], ["Spine2", [7, -4, 0]], ["Chest", [5, -4, 0]]]
+feet = "pose:write.sit"
+prop = { tool = "quill", at = [-0.28, 0.82, 0.54], up = [0, 1, 0], front = [-0.2, 0, 1] }
+ik = { hand_r = { grip = "quill:right", elbow = 14 }, hand_l = { grip = "rest:left", elbow = 12, prop = { tool = "rest", at = [0.17, 0.74, 0.43], up = [0, 1, 0], front = [-0.7, 0, 1] } } }
+look = [-0.28, 0.80, 0.52]
+
+# --- shelf: a jar from a low crate on the right up to a shelf on the left, a step between. Crate rim 0.35, shelf 1.50.
+[[pose]]
+id = "shelf.take"
+from = "hub:stand.idle"
+place = { x = -0.10, z = -0.10, yaw = -20, y = 0.72 }
+joints = [["Hips", [42, 0, 0]], ["Spine1", [12, 0, 0]], ["Spine2", [10, 0, 0]], ["Chest", [8, 0, 0]]]
+feet = { l = [0.10, 0.14, 0], r = [-0.24, -0.06, -34, 10] }
+prop = { tool = "jar", at = [-0.30, 0.36, 0.42], up = [0, 1, 0], front = [-0.4, 0, 1] }
+ik = { hand_l = { grip = "jar:left", elbow = 6 }, hand_r = { grip = "jar:right", elbow = 6 } }
+look = [-0.30, 0.45, 0.45]
+
+[[pose]]
+id = "shelf.carry"
+from = "hub:stand.idle"
+place = { x = -0.02, z = -0.02, yaw = 0, y = 0.97 }
+joints = [["Spine1", [2, 0, 0]], ["Spine2", [2, 0, 0]]]
+feet = { l = [0.20, 0.10, 12], r = [-0.16, 0.0, -14] }
+prop = { tool = "jar", at = [0.0, 1.08, 0.36], up = [0, 1, 0], front = [0, 0, 1] }
+ik = { hand_l = { grip = "jar:left", elbow = 8 }, hand_r = { grip = "jar:right", elbow = 8 } }
+look = [0.12, 1.5, 0.60]
+
+[[pose]]
+id = "shelf.put"
+from = "hub:stand.idle"
+place = { x = 0.07, z = 0.04, yaw = 6, y = 1.00 }
+joints = [["Hips", [4, 0, 0]], ["Spine1", [-2, 0, 0]], ["Spine2", [-3, 0, 0]], ["Chest", [-4, 0, 0]]]
+feet = { l = [0.20, 0.10, 12, 14], r = [-0.16, 0.0, -14, 30] }
+prop = { tool = "jar", at = [0.12, 1.55, 0.50], up = [0, 1, 0], front = [0.1, 0, 1] }
+ik = { hand_l = { grip = "jar:left", elbow = 6 }, hand_r = { grip = "jar:right", elbow = 6 } }
+look = [0.12, 1.65, 0.55]
+
+[[pose]]
+id = "shelf.let"  # both hands off the jar, drawing back
+from = "hub:stand.idle"
+place = { x = 0.04, z = 0.0, yaw = 2, y = 0.975 }
+feet = { l = [0.20, 0.10, 12], r = [-0.16, 0.0, -14] }
+ik = { hand_l = { height = 1.08, forward = 0.24, side = 0.24 }, hand_r = { height = 1.08, forward = 0.24, side = 0.24 } }
+look = [0.05, 1.45, 0.60]
+
+# --- scoot: the chair (seat 0.48) moves 0.20 m with the sitter, who holds its edges; the feet step, then push.
+[[pose]]
+id = "scoot.sit"
+from = "clip:sit1/seat.chair.loop.rest.seat48/seat.chair.loop.rest.seat48.00.bvh#0"
+place = { x = 0.0, z = 0.0, yaw = 0 }
+
+# In: grab the seat and set the feet ahead, hop, feet again, hop, let go. Out: the same the other way.
+[[pose]]
+id = "scoot.grab"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.00, yaw = 0, y = 0.533 }
+joints = [["Hips", [22, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.18, 0.683, -2], r = [-0.21, 0.639, -18] }
+prop = { tool = "chair_seat", at = [0.0, 0.0, 0.00] }
+ik = { hand_l = { grip = "chair_seat:left", elbow = 6 }, hand_r = { grip = "chair_seat:right", elbow = 6 } }
+look = [0.0, 0.6, 1.2]
+
+[[pose]]
+id = "scoot.hop1"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.10, yaw = 0, y = 0.540 }
+joints = [["Hips", [14, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.18, 0.683, -2], r = [-0.21, 0.639, -18] }
+prop = { tool = "chair_seat", at = [0.0, 0.0, 0.10] }
+ik = { hand_l = { grip = "chair_seat:left", elbow = 6 }, hand_r = { grip = "chair_seat:right", elbow = 6 } }
+look = [0.0, 0.6, 1.2]
+
+[[pose]]
+id = "scoot.feet"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.10, yaw = 0, y = 0.533 }
+joints = [["Hips", [20, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.18, 0.763, -2], r = [-0.21, 0.719, -18] }
+prop = { tool = "chair_seat", at = [0.0, 0.0, 0.10] }
+ik = { hand_l = { grip = "chair_seat:left", elbow = 6 }, hand_r = { grip = "chair_seat:right", elbow = 6 } }
+look = [0.0, 0.6, 1.2]
+
+[[pose]]
+id = "scoot.hop2"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.20, yaw = 0, y = 0.533 }
+joints = [["Hips", [14, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.18, 0.763, -2], r = [-0.21, 0.719, -18] }
+prop = { tool = "chair_seat", at = [0.0, 0.0, 0.20] }
+ik = { hand_l = { grip = "chair_seat:left", elbow = 6 }, hand_r = { grip = "chair_seat:right", elbow = 6 } }
+look = [0.0, 0.6, 1.2]
+
+[[pose]]
+id = "scoot.push1"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.10, yaw = 0, y = 0.540 }
+joints = [["Hips", [24, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.18, 0.763, -2], r = [-0.21, 0.719, -18] }
+prop = { tool = "chair_seat", at = [0.0, 0.0, 0.10] }
+ik = { hand_l = { grip = "chair_seat:left", elbow = 6 }, hand_r = { grip = "chair_seat:right", elbow = 6 } }
+look = [0.0, 0.6, 1.2]
+
+[[pose]]
+id = "scoot.back"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.10, yaw = 0, y = 0.533 }
+joints = [["Hips", [18, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.18, 0.623, -2], r = [-0.21, 0.579, -18] }
+prop = { tool = "chair_seat", at = [0.0, 0.0, 0.10] }
+ik = { hand_l = { grip = "chair_seat:left", elbow = 6 }, hand_r = { grip = "chair_seat:right", elbow = 6 } }
+look = [0.0, 0.6, 1.2]
+
+[[pose]]
+id = "scoot.push2"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.00, yaw = 0, y = 0.533 }
+joints = [["Hips", [24, 0, 0]], ["Spine1", [5, 0, 0]], ["Spine2", [5, 0, 0]], ["Chest", [4, 0, 0]]]
+feet = { l = [0.18, 0.623, -2], r = [-0.21, 0.579, -18] }
+prop = { tool = "chair_seat", at = [0.0, 0.0, 0.00] }
+ik = { hand_l = { grip = "chair_seat:left", elbow = 6 }, hand_r = { grip = "chair_seat:right", elbow = 6 } }
+look = [0.0, 0.6, 1.2]
+
+[[pose]]
+id = "scoot.in"
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.20, yaw = 0 }
+
+[[pose]]
+id = "scoot.over.in"  # the hands come over the thighs on their way to the lap, not through them
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.20, yaw = 0 }
+joints = [["Hips", [6, 0, 0]]]
+feet = { l = [0.18, 0.763, -2], r = [-0.21, 0.719, -18] }
+ik = { hand_l = { height = 0.70, forward = 0.20, side = 0.27 }, hand_r = { height = 0.70, forward = 0.20, side = 0.27 } }
+
+[[pose]]
+id = "scoot.over.out"  # the hands come over the thighs on their way to the lap, not through them
+from = "pose:scoot.sit"
+place = { x = 0.0, z = 0.00, yaw = 0 }
+joints = [["Hips", [6, 0, 0]]]
+feet = { l = [0.18, 0.623, -2], r = [-0.21, 0.579, -18] }
+ik = { hand_l = { height = 0.70, forward = 0.20, side = 0.27 }, hand_r = { height = 0.70, forward = 0.20, side = 0.27 } }

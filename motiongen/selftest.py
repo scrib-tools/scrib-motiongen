@@ -1325,6 +1325,125 @@ constraints.act = { start_pose = "pose:carry.cup", end_pose = "pose:carry.cup", 
         print(f"skip  object-use: {objectuse.ENV} not set (the game's export is checked when it is)")
 
 
+RECIPE_VERSIONS = {"object-use-batch3b.toml", "object-use-batch3c.toml"}
+
+MOVE_POSE = """
+[[pose]]
+id = "{id}"
+from = "clip:{src}#0"
+place = {{ x = 0.0, z = {z}, yaw = 0, y = 0.9 }}
+feet = {{ l = [0.12, {foot}, 0], r = [-0.12, {foot}, 0] }}
+"""
+MOVE_PIN = """prop = {{ tool = "rolling_pin", at = [{x}, 0.95, {at}], up = [0, 1, 0], front = [{turn}, 0, 1] }}
+ik = {{ hand_l = {{ grip = "rolling_pin:left" }}, hand_r = {{ grip = "rolling_pin:right" }} }}
+"""
+MOVE = """
+[[move]]
+id = "t.roll"
+enter = [{ pose = "pose:stand", name = "Stand" }, { pose = "pose:near", name = "Grasp", tokens = 8, hold_s = 0.1, event = "attach" }]
+loop = [
+  { pose = "pose:right", name = "Right", tokens = 6, flow = true },
+  { pose = "pose:far", name = "Far", tokens = 6, flow = true },
+  { pose = "pose:left", name = "Left", tokens = 6, flow = true },
+  { pose = "pose:near", name = "Near", tokens = 6, flow = true },
+]
+exit = [{ pose = "pose:near", name = "Place", tokens = 6, event = "release" }, { pose = "pose:stand", name = "StandEnd", tokens = 8 }]
+[[move]]
+id = "t.step"
+in_place = false
+act = [{ pose = "pose:stand", name = "A" }, { pose = "pose:ahead", name = "B", tokens = 10, step = "lr" }]
+"""
+
+
+class WobblyWorker(FakeLinkWorker):
+    """A stand-in with motion in it: from pose to pose, the upper arms 8 deg off halfway (the model's hands wander too)."""
+
+    def generate(self, ctx, tgt, tokens, correct):
+        import numpy as np
+
+        from . import soma
+        n = 4 * tokens[0] - 6
+        t = np.linspace(0.0, 1.0, n)[:, None, None]
+        a, b = ctx[-1], tgt[0]
+        sign = np.where((a[:, 3:] * b[:, 3:]).sum(-1, keepdims=True) < 0, -1.0, 1.0)
+        q = a[None, :, 3:] * (1 - t) + (b[:, 3:] * sign)[None] * t
+        for side, way in (("LeftArm", 1.0), ("RightArm", 0.4)):
+            q[:, soma.rest()["index"][side], 1] += way * 0.07 * np.sin(np.pi * t[:, 0, 0])
+        q /= np.linalg.norm(q, axis=-1, keepdims=True)
+        return np.concatenate([a[None, :, :3] * (1 - t) + b[None, :, :3] * t, q], -1), np.zeros((n, 4)), 1.0
+
+
+def move_checks(check, d: Path) -> None:
+    """`motiongen moves` on the CPU stand-in worker: two hands on one tool, the loop's seam, the step key, the game's rows."""
+    import numpy as np
+
+    from . import moves, objectuse, soma
+    from .link_worker import Sources, run_pose_piece
+    from .links import parse_links_text, plan_links
+    from .poses import PoseBook, parse_poses_text
+
+    src = (d / "tpose.bvh").as_posix()
+    text = MOVE_POSE.format(id="stand", src=src, z=0.0, foot=-0.1) + MOVE_POSE.format(id="ahead", src=src, z=0.2, foot=0.1)
+    for pid, x, at, turn in (("near", 0.0, 0.28, 0.0), ("right", -0.08, 0.35, -0.2), ("far", 0.0, 0.42, 0.0), ("left", 0.08, 0.35, 0.2)):
+        text += MOVE_POSE.format(id=pid, src=src, z=0.0, foot=0.1) + MOVE_PIN.format(x=x, at=at, turn=turn)
+    export, old = d / "move-object-use.toml", os.environ.get(objectuse.ENV)
+    export.write_text(OU_FIXTURE, encoding="utf-8")
+    os.environ[objectuse.ENV] = str(export)
+    try:
+        defs = parse_poses_text(text, "<move>")
+        jobs = {j.id: j for j in plan_links(parse_links_text(MOVE, "<move>", {}, defs), d, poses=defs, hubs={})}
+        book, out = PoseBook(d, defs, {}), d / "pack" / "t1"
+        for j in jobs.values():
+            run_pose_piece(j, WobblyWorker(), Sources(d, book), out / "_raw", "slerp")
+            res = moves.finish_take(j, out / "_raw", out, d / "pack", book, 2.6)
+            check(not res["broken"], f"moves: {j.id} passes its own checks {res['broken']}")
+        ix = soma.rest()["index"]
+
+        def clip(p: Path):
+            local, root = soma.read_soma_bvh(p)[:2]
+            return soma.world_positions(local, root)
+
+        gap = lambda w: np.linalg.norm(w[:, ix["LeftHand"]] - w[:, ix["RightHand"]], axis=1) * 100
+        w = clip(out / "_parts" / "t.roll" / "t.roll.loop.00.bvh")
+        raw = clip(jobs["t.roll"].outputs(out / "_raw")[0])
+        keys = json.loads(jobs["t.roll"].outputs(out / "_raw")[1].read_text(encoding="utf-8"))["keys"]
+        loose = gap(raw[keys[2]["frame"] : keys[-2]["frame"]])
+        check(np.ptp(gap(w)) < 0.05 and np.ptp(loose) > 1.0, f"moves: two hands stay {gap(w).min():.2f}..{gap(w).max():.2f} cm apart on one tool "
+              f"through the loop (the raw chain: {loose.min():.2f}..{loose.max():.2f})")
+        v = np.diff(w[:, ix["RightHand"]], axis=0) * 30
+        jump, usual = np.linalg.norm(v[0] - v[-1]), np.linalg.norm(np.diff(v, axis=0), axis=1).max()
+        check(np.abs(w[0] - w[-1]).max() < 1e-4 and np.linalg.norm(v[-1]) > 0.1 and jump <= usual + 0.02,
+              f"moves: the loop's last frame is its first, and the hand crosses the seam at {np.linalg.norm(v[-1]):.2f} -> "
+              f"{np.linalg.norm(v[0]):.2f} m/s (change {jump:.3f}, elsewhere up to {usual:.3f})")
+        w = clip(out / "t.step" / "t.step.00.bvh")
+        for side in ("Left", "Right"):
+            b = w[:, ix[side + "ToeBase"]]
+            down = b[:, 1] < b[:, 1].min() + 0.003
+            slid = np.linalg.norm(np.diff(b[:, [0, 2]], axis=0), axis=1)[down[:-1] & down[1:]].sum() * 100
+            check(abs(b[-1, 2] - b[0, 2] - 0.2) < 1e-3 and slid < 1.0 and np.ptp(b[:, 1]) > 0.02,
+                  f"moves: the {side.lower()} foot travels 20 cm by a step: lifted {100 * np.ptp(b[:, 1]):.1f} cm, slid {slid:.2f} cm while down")
+        rows = (out / "t.roll" / "t.roll.00.sources.ron").read_text(encoding="utf-8")
+        loop_bvh = out / "_parts" / "t.roll" / "t.roll.loop.00.bvh"
+        line = {n: next(x for x in rows.splitlines() if x.startswith(f'    "t.roll.{n}"')) for n in ("enter", "loop", "exit")}
+        check(f'(name: "t1/_parts/t.roll/{loop_bvh.name}", sha256: "{hashlib.sha256(loop_bvh.read_bytes()).hexdigest()}"),' in rows
+              and "looping: Whole" in line["loop"] and "looping" not in line["enter"] + line["exit"]
+              and [line[n].count('name: "attach"') for n in line] == [1, 1, 1] and [line[n].count('name: "release"') for n in line] == [0, 0, 1],
+              "moves: the rows name every part with its sha256; the tool is attached from the enter on and released in the exit")
+        bad = plan_links(parse_links_text(MOVE.replace(', event = "release"', ""), "<move>", {}, defs), d, poses=defs, hubs={})
+        try:
+            moves.in_hand(next(j for j in bad if j.id == "t.roll"))
+            check(False, "moves: rejects a tool that is never released")
+        except RecipeError as e:
+            check("release" in str(e), f"moves: rejects a tool that is never released: {e}")
+        from .links import load_links
+        work = [j for j in plan_links(load_links([HERE / "recipes" / "work-moves.toml"]), d) if j.kind == "move"]
+        for j in work:
+            moves.in_hand(j)
+        check(len({j.id for j in work}) == 12 and max(j.take for j in work) <= 2, f"work-moves.toml: {len({j.id for j in work})} moves, {len(work)} takes")
+    finally:
+        os.environ.pop(objectuse.ENV) if old is None else os.environ.__setitem__(objectuse.ENV, old)
+
+
 def main() -> int:
     fails = 0
 
@@ -1346,6 +1465,11 @@ def main() -> int:
         recipes = [p for p in recipes if p not in held]
         for p in held:
             print(f"skip  {p.name}: grip keys need SCRIB_OBJECT_USE (the game's object-use export)")
+    # Later versions of the same activities, each run into its own --out: their ids repeat on purpose, so each loads alone.
+    for p in [p for p in recipes if p.name in RECIPE_VERSIONS]:
+        recipes.remove(p)
+        again = [j.outputs(Path("out"), n)[0].as_posix() for j in plan(load_recipes([p]), bands) for n in j.variants]
+        check(again and len(again) == len(set(again)), f"{p.name}: a later version of object-use-batch3, {len(again)} unique output paths on its own")
     acts = load_recipes(recipes)
     jobs = plan(acts, bands)
     check(len(acts) >= 3, f"{len(recipes)} recipe files, {len(acts)} activities parse")
@@ -1415,6 +1539,7 @@ def main() -> int:
         fit_checks(check, Path(d))
         piece_checks(check, Path(d))
         objectuse_checks(check, bands, Path(d))
+        move_checks(check, Path(d))
         triage_checks(check, Path(d))
     param_checks(check)
 

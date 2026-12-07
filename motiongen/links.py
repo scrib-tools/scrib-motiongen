@@ -40,6 +40,9 @@ PIECE_KEYS = {"id", "keys", "params", "variants", "solids", "furniture", "target
 PIECE_KEY_KEYS = {"pose", "name", "tokens", "seconds", "hold_s", "placement"}
 PIECE_VARIANT_KEYS = {"tokens", "seconds"}
 PIECE_PLACEMENTS = ("pose", "feet", "root")  # pose = the key where its source puts it (a placed pose: the slot frame)
+MOVE_KEYS = {"id", "enter", "loop", "exit", "act", "params", "variants", "solids", "furniture", "in_place", "notes"}
+MOVE_KEY_KEYS = PIECE_KEY_KEYS - {"placement"} | {"play_s", "hit", "event", "arc", "step", "flow", "shake"}
+MOVE_VARIANT_KEYS = {"pace", "poses", "play_s", "shake", "notes"}
 NAME_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9 _.-]*$")
 PLACEMENTS = ("feet", "root")
 CLIP_RE = re.compile(r"^clip:(?P<path>.+?)#(?P<at>start|end|\d+)$")
@@ -220,6 +223,7 @@ class PieceKey:
     tokens: tuple[int, ...] | None
     hold: int  # frames the key pose is held after the piece reaches it (before the next segment)
     placement: str | dict
+    extra: dict = field(default_factory=dict, hash=False)  # a move's key: play_s, hit, event, arc, step, flow, shake (moves.py)
 
 
 @dataclass
@@ -231,6 +235,7 @@ class PieceRecipe:
     target_poses: int
     source: str = ""
     kind: str = "pose_piece"
+    move: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -242,6 +247,7 @@ class PieceJob:
     target_poses: int
     source: str
     kind: str = "pose_piece"
+    move: dict = field(default_factory=dict)  # a move's cut: enter and loop key counts, pace, in_place (moves.py)
 
     @property
     def src(self) -> PoseRef:
@@ -349,6 +355,53 @@ def _parse_piece(src: str, t: dict, hubs, poses) -> PieceRecipe:
     return PieceRecipe(lid, keys, variants, solids, tp, src)
 
 
+def _parse_move(src: str, t: dict, hubs, poses) -> PieceRecipe:
+    """`[[move]]`: `enter`, `loop` and `exit` (or one `act`) lists of keys. The loop's last segment goes back to its first
+    key, whose tokens and timing also serve the arrival from `enter`. Unrolled: enter, the loop twice, its first key, exit."""
+    where = f"move '{t.get('id')}'"
+    lists = {k: t.get(k, []) for k in ("enter", "loop", "exit", "act")}
+    for name, ks in lists.items():
+        if not isinstance(ks, list) or not all(isinstance(k, dict) for k in ks):
+            raise _err(src, f"{where}.{name}", "a list of keys { pose = .., name = .., tokens = .. }")
+        for i, k in enumerate(ks):
+            if set(k) - MOVE_KEY_KEYS:
+                raise _err(src, f"{where}.{name}[{i}]", f"unknown keys {sorted(set(k) - MOVE_KEY_KEYS)} (allowed: {sorted(MOVE_KEY_KEYS)})")
+            if k.get("step", "lr") not in ("lr", "rl", "both"):
+                raise _err(src, f"{where}.{name}[{i}].step", "which foot goes first: \"lr\", \"rl\" or \"both\"")
+    if bool(lists["act"]) == bool(lists["loop"]) or (lists["loop"] and not (lists["enter"] and lists["exit"] and len(lists["loop"]) > 1)):
+        raise _err(src, where, "either act = [..], or enter, loop (2+ keys) and exit")
+    if lists["act"]:
+        chain = [(k, "") for k in lists["act"]]
+    else:
+        lap = lists["loop"]
+        chain = ([(k, "") for k in lists["enter"]] + [(k, "") for k in lap] + [(k, "b") for k in lap] + [(lap[0], "c")]
+                 + [(k, "") for k in lists["exit"]])
+    names = [f"{k.get('name', f'key{i}')}{'.' + s if s else ''}" for i, (k, s) in enumerate(chain)]
+    plain = [{**{n: v for n, v in k.items() if n in PIECE_KEY_KEYS}, "name": n} for (k, _), n in zip(chain, names)]
+    piece = _parse_piece(src, {"id": t["id"], "keys": plain, **{k: t[k] for k in ("params", "solids", "furniture") if k in t}}, hubs, poses)
+    if not all(k.ref.pose for k in piece.keys):
+        raise _err(src, where, "a move's keys are key poses (pose = \"pose:<id>\")")
+    keys = [PieceKey(p.ref, p.name, p.tokens, p.hold, p.placement, {n: v for n, v in k.items() if n not in PIECE_KEY_KEYS})
+            for p, (k, _) in zip(piece.keys, chain)]
+    variants = t.get("variants", [{}])
+    table = default_poses() if poses is None else poses
+    for j, v in enumerate(variants):
+        if set(v) - MOVE_VARIANT_KEYS or not all(b in table for b in v.get("poses", {}).values()):
+            raise _err(src, f"{where}.variants[{j}]", f"keys among {sorted(MOVE_VARIANT_KEYS)}; poses = {{ \"<key pose>\" = \"<other pose>\" }}")
+    move = {"enter": len(lists["enter"]), "loop": len(lists["loop"]), "pace": 1.0, "in_place": t.get("in_place", True)}
+    return PieceRecipe(t["id"], keys, variants, piece.solids, piece.target_poses, src, "move", move)
+
+
+def move_variant(r: PieceRecipe, v: dict) -> tuple[list[PieceKey], dict]:
+    """A move's keys and cut with one variant: other poses for some keys, a pace (1.2 = 20 % faster), key times by name."""
+    keys = []
+    for k in r.keys:
+        ref = PoseRef("pose", "", "0", None, v["poses"][k.ref.pose]) if k.ref.pose in v.get("poses", {}) else k.ref
+        own = {n: v[n][k.name.split(".")[0]] for n in ("play_s", "shake") if k.name.split(".")[0] in v.get(n, {})}
+        keys.append(PieceKey(ref, k.name, k.tokens, k.hold, k.placement, {**k.extra, **own}))
+    return keys, {**r.move, "pace": float(v.get("pace", 1.0))}
+
+
 def piece_variant_keys(r: PieceRecipe, v: dict) -> list[PieceKey]:
     """The recipe's keys with one variant's per-segment tokens / seconds applied."""
     if not v:
@@ -365,7 +418,7 @@ def parse_links_text(text: str, src: str, hubs=None, poses=None) -> list[LinkRec
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise RecipeError(f"{src}: TOML error: {e}") from e
-    top = {"link", "loop_seam", "hub_loop", "pose_piece"}
+    top = {"link", "loop_seam", "hub_loop", "pose_piece", "move"}
     if set(data) - top:
         raise RecipeError(f"{src}: unknown top-level keys {sorted(set(data) - top)} "
                           "(a link recipe has [[link]], [[loop_seam]], [[hub_loop]] and [[pose_piece]] tables)")
@@ -429,6 +482,10 @@ def parse_links_text(text: str, src: str, hubs=None, poses=None) -> list[LinkRec
         if not isinstance(t.get("id"), str) or not ID_RE.match(t["id"]):
             raise _err(src, f"pose_piece[{i}]", f"id {t.get('id')!r} must be dotted lowercase")
         out.append(_parse_piece(src, t, hubs, poses))
+    for i, t in enumerate(data.get("move", [])):
+        if set(t) - MOVE_KEYS or not isinstance(t.get("id"), str) or not ID_RE.match(t["id"]):
+            raise _err(src, f"move[{i}]", f"id {t.get('id')!r} (dotted lowercase), keys among {sorted(MOVE_KEYS)}, not {sorted(set(t) - MOVE_KEYS)}")
+        out.append(_parse_move(src, t, hubs, poses))
     if not out:
         raise RecipeError(f"{src}: no [[link]], [[loop_seam]], [[hub_loop]] or [[pose_piece]] tables")
     ids = [r.id for r in out]
@@ -471,6 +528,10 @@ def plan_links(recipes: list[LinkRecipe | PieceRecipe], hub_root: Path | None, o
             for k in r.keys:
                 _refuse_ref(k.ref, hub_root, book, f"{r.source}: pose_piece '{r.id}' key '{k.name}'")
             for n, v in enumerate(r.variants):
+                if r.kind == "move":
+                    keys, move = move_variant(r, v)
+                    jobs.append(PieceJob(r.id, n, keys, r.solids, r.target_poses, r.source, "move", move))
+                    continue
                 jobs.append(PieceJob(r.id, n, piece_variant_keys(r, v), r.solids, r.target_poses, r.source))
             continue
         for ref, end in ((r.src, "from"), *((d, "to") for d in [r.dst, *r.more_dst])):

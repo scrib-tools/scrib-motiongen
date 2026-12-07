@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Work tools (2026-12-07) the game's object-use export has no class for yet: a box and where the hands go. Tool frame in
+# metres; a pose places it with `prop = { tool = "<id>", at = [..], up = <where its +Y points>, front = <where its +Z points> }`.
+# A grip: `at` = the palm's centre (a handle is 2-3 cm in front of it), `fingers` = where straight fingers would point,
+# `out` = out of the palm, `curl` = 0 flat hand .. 1 fist. Sizes: Guess (hand tools of their kind).
+# Once the game has a class of the same id, the game's grips are used and the entry here can go.
+
+# Handled tools: +Y runs along the handle toward the head, +Z is the side that hits or cuts. The fist sits a little askew
+# on the handle (35 deg), so the handle leans away from the forearm as in a real grip.
+
+[[tool]]
+id = "dough"  # a lump on the table, bottom centre at the origin
+min = [-0.15, 0.0, -0.11]
+max = [0.15, 0.08, 0.11]
+grips.left = { at = [0.055, 0.09, -0.01], fingers = [-0.35, -0.15, 1.0], out = [0.0, -1.0, 0.0], curl = 0.25 }
+grips.right = { at = [-0.055, 0.09, -0.01], fingers = [0.35, -0.15, 1.0], out = [0.0, -1.0, 0.0], curl = 0.25 }
+
+[[tool]]
+id = "rolling_pin"  # along X, its axis at the origin
+min = [-0.24, -0.03, -0.03]
+max = [0.24, 0.03, 0.03]
+grips.left = { at = [0.18, 0.035, -0.015], fingers = [-0.15, 0.25, 1.0], out = [0.0, -1.0, 0.25], curl = 0.6 }
+grips.right = { at = [-0.18, 0.035, -0.015], fingers = [0.15, 0.25, 1.0], out = [0.0, -1.0, 0.25], curl = 0.6 }
+
+[[tool]]
+id = "smith_hammer"  # the hand at the origin, the head 0.28 m up the handle
+min = [-0.03, -0.08, -0.06]
+max = [0.03, 0.32, 0.06]
+grips.right = { at = [-0.025, 0.0, 0.0], fingers = [0.0, 0.57, 0.82], out = [1.0, 0.0, 0.0] }
+
+[[tool]]
+id = "tongs"  # the left hand holds the work piece on the anvil, +Y toward the piece
+min = [-0.02, -0.10, -0.02]
+max = [0.02, 0.40, 0.02]
+grips.left = { at = [0.025, 0.0, 0.0], fingers = [0.0, 0.57, 0.82], out = [-1.0, 0.0, 0.0] }
+
+[[tool]]
+id = "axe"  # the haft's end at the origin, the head 0.68 m up; two hands 0.26 m apart
+min = [-0.02, 0.0, -0.04]
+max = [0.02, 0.72, 0.14]
+grips.left = { at = [0.025, 0.05, 0.0], fingers = [0.0, 0.77, 0.64], out = [-1.0, 0.0, 0.0] }
+grips.right = { at = [-0.025, 0.31, 0.0], fingers = [0.0, 0.77, 0.64], out = [1.0, 0.0, 0.0] }
+
+[[tool]]
+id = "saw"  # the handle at the origin, the blade along +Y, teeth on the +Z side
+min = [-0.02, -0.05, -0.08]
+max = [0.02, 0.62, 0.08]
+grips.right = { at = [-0.02, 0.0, 0.0], fingers = [0.0, 1.0, 0.0], out = [1.0, 0.0, 0.0] }
+
+[[tool]]
+id = "rest"  # a spot on a top where a flat hand leans: the plank beside the saw, a table, a sheet of paper
+min = [-0.06, 0.0, -0.10]
+max = [0.06, 0.01, 0.10]
+grips.left = { at = [0.0, 0.035, 0.0], fingers = [0.0, 0.0, 1.0], out = [0.0, -1.0, 0.0], curl = 0.12 }
+grips.right = { at = [0.0, 0.035, 0.0], fingers = [0.0, 0.0, 1.0], out = [0.0, -1.0, 0.0], curl = 0.12 }
+
+[[tool]]
+id = "spoon"  # a long stirring spoon, the hand at the origin, +Y down the handle to the bowl
+min = [-0.02, -0.15, -0.02]
+max = [0.02, 0.45, 0.02]
+grips.right = { at = [0.025, 0.0, 0.0], fingers = [0.0, 0.45, 0.9], out = [-1.0, 0.0, 0.0], curl = 0.85 }
+
+[[tool]]
+id = "cloth"  # a rag under the right hand
+min = [-0.08, 0.0, -0.08]
+max = [0.08, 0.02, 0.08]
+grips.right = { at = [0.0, 0.04, 0.0], fingers = [0.25, 0.0, 1.0], out = [0.0, -1.0, 0.0], curl = 0.2 }
+
+[[tool]]
+id = "sweeping_broom"  # the bristles' end at the origin, the handle up +Y, 1.45 m
+min = [-0.16, 0.0, -0.03]
+max = [0.16, 1.45, 0.03]
+grips.left = { at = [0.025, 1.26, 0.0], fingers = [0.0, -0.35, 0.94], out = [-1.0, 0.0, 0.0] }
+grips.right = { at = [-0.025, 0.96, 0.0], fingers = [0.0, -0.45, 0.89], out = [1.0, 0.0, 0.0] }
+
+[[tool]]
+id = "quill"  # the writing hand's side rests on the paper, the nib 6 cm ahead of the palm at the origin
+min = [-0.01, 0.0, -0.01]
+max = [0.01, 0.20, 0.01]
+grips.right = { at = [-0.045, 0.045, -0.055], fingers = [0.45, -0.15, 1.0], out = [0.75, -0.65, 0.0], curl = 0.5 }
+
+[[tool]]
+id = "jar"  # held between two hands, the base centre at the origin
+min = [-0.09, 0.0, -0.09]
+max = [0.09, 0.22, 0.09]
+grips.left = { at = [0.10, 0.11, 0.0], fingers = [-0.25, 0.1, 1.0], out = [-1.0, 0.0, 0.0], curl = 0.3 }
+grips.right = { at = [-0.10, 0.11, 0.0], fingers = [0.25, 0.1, 1.0], out = [1.0, 0.0, 0.0], curl = 0.3 }
+
+[[tool]]
+id = "chair_seat"  # the seat under the sitter, its centre on the floor at the origin; the hands hold its side edges
+min = [-0.22, 0.0, -0.22]
+max = [0.22, 0.48, 0.22]
+grips.left = { at = [0.245, 0.455, 0.06], fingers = [-0.15, -1.0, 0.25], out = [-1.0, 0.0, 0.0], curl = 0.6 }
+grips.right = { at = [-0.245, 0.455, 0.06], fingers = [0.15, -1.0, 0.25], out = [1.0, 0.0, 0.0], curl = 0.6 }

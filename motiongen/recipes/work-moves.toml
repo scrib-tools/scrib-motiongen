@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Work moves (2026-12-07): ten jobs and the seated chair scoot, for the owner to watch before anything is wired. Copy one:
+# key poses in `poses-work.toml`, the tool in `tools.toml`, the timing here. One command makes, checks and packs them:
+#   <MotionBricks venv python> -m motiongen moves motiongen/recipes/work-moves.toml --out "<packs>/generated/work1" --hub-root "<packs>/generated"
+# Keys: `tokens` = how long the model gets for the segment that arrives there (frames = 4 * tokens - 6 at 30 Hz, 6-16);
+# `play_s` = how long it plays in the end; `hold_s` = stand still there; `hit` = arrive at full speed; `flow` = pass
+# through, don't settle; `arc` = how far the tool's path bows out halfway (m); `shake` = a small fast stroke on top (x, y,
+# z in m, Hz); `step` = which foot goes first when both must move; `event` = a mark for the game.
+# `variants` are the takes: another pace, other poses for some keys, other times. First loop key: best a turning point.
+
+[[move]]
+id = "work.knead"
+furniture = "table"
+params = { surface = 0.86, reach = 0.24 }
+enter = [{ pose = "pose:work.stand", name = "Stand" }]
+loop = [
+  { pose = "pose:knead.back", name = "Back", tokens = 8, play_s = 0.75 },
+  { pose = "pose:knead.push", name = "Push1", tokens = 8, play_s = 0.6 },
+  { pose = "pose:knead.back", name = "Back2", tokens = 8, play_s = 0.7 },
+  { pose = "pose:knead.push", name = "Push2", tokens = 8, play_s = 0.6, hold_s = 0.1 },
+  { pose = "pose:knead.turn", name = "Turn", tokens = 8, play_s = 0.9 },
+]
+exit = [{ pose = "pose:work.stand", name = "StandEnd", tokens = 10 }]
+variants = [{}, { pace = 0.8 }, { poses = { "knead.push" = "knead.push.deep" }, pace = 0.9 }]
+
+[[move]]
+id = "work.roll"
+furniture = "table"
+params = { surface = 0.86, reach = 0.24 }
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:roll.near", name = "Grasp", tokens = 10, hold_s = 0.15, event = "attach" },
+]
+loop = [
+  { pose = "pose:roll.far", name = "Far1", tokens = 9, play_s = 0.85 },
+  { pose = "pose:roll.near", name = "Near1", tokens = 9, play_s = 0.8 },
+  { pose = "pose:roll.far.left", name = "Far2", tokens = 9, play_s = 0.95 },
+  { pose = "pose:roll.near", name = "Near2", tokens = 9, play_s = 0.9 },
+]
+exit = [
+  { pose = "pose:roll.near", name = "Place", tokens = 9, hold_s = 0.15, event = "release" },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 10 },
+]
+variants = [{}, { pace = 1.25 }, { pace = 0.85, poses = { "roll.far" = "roll.far.left", "roll.far.left" = "roll.far" } }]
+
+[[move]]
+id = "work.hammer"
+solids = [{ min = [-0.10, 0.0, 0.60], max = [0.10, 0.78, 0.95] }]
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:hammer.hit", name = "Grasp", tokens = 12, hold_s = 0.15, event = "attach" },
+]
+loop = [
+  { pose = "pose:hammer.up", name = "Up1", tokens = 8, play_s = 0.65, arc = [-0.08, 0.0, 0.06] },
+  { pose = "pose:hammer.hit", name = "Hit1", tokens = 6, play_s = 0.27, hit = true, arc = [0.0, 0.10, 0.16], event = "hit" },
+  { pose = "pose:hammer.up", name = "Up2", tokens = 8, play_s = 0.6, arc = [-0.08, 0.0, 0.06] },
+  { pose = "pose:hammer.hit", name = "Hit2", tokens = 6, play_s = 0.27, hit = true, arc = [0.0, 0.10, 0.16], event = "hit" },
+  { pose = "pose:hammer.low", name = "Low", tokens = 7, play_s = 0.4 },
+  { pose = "pose:hammer.hit", name = "Tap", tokens = 6, play_s = 0.23, hit = true, arc = [0.0, 0.04, 0.06], event = "hit" },
+]
+exit = [
+  { pose = "pose:hammer.hit", name = "Place", tokens = 9, play_s = 0.9, hold_s = 0.15, arc = [-0.04, 0.06, 0.20], event = "release" },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 12 },
+]
+variants = [{}, { pace = 0.85 }, { poses = { "hammer.up" = "hammer.low" }, pace = 0.9 }]
+
+[[move]]
+id = "work.saw"
+solids = [{ min = [-0.9, 0.0, 0.36], max = [0.9, 0.62, 0.62] }]
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:saw.front", name = "Grasp", tokens = 13, hold_s = 0.15, event = "attach" },
+]
+loop = [
+  { pose = "pose:saw.back", name = "Back", tokens = 7, play_s = 0.55 },
+  { pose = "pose:saw.front", name = "Front", tokens = 7, play_s = 0.45 },
+  { pose = "pose:saw.back", name = "Back2", tokens = 7, play_s = 0.5 },
+  { pose = "pose:saw.mid", name = "Front2", tokens = 7, play_s = 0.4 },
+]
+exit = [
+  { pose = "pose:saw.front", name = "Place", tokens = 8, hold_s = 0.15, event = "release" },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 13 },
+]
+variants = [{}, { pace = 0.75 }, { pace = 0.9, poses = { "saw.mid" = "saw.front" } }]
+
+[[move]]
+id = "work.chop"
+solids = [{ min = [-0.2, 0.0, 0.75], max = [0.2, 0.50, 1.15] }]
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:chop.hit", name = "Grasp", tokens = 13, hold_s = 0.2, event = "attach", step = "lr" },
+  { pose = "pose:chop.lift", name = "Lift", tokens = 9, play_s = 0.7 },
+]
+loop = [
+  { pose = "pose:chop.up", name = "Up", tokens = 9, play_s = 0.8, arc = [0.0, 0.0, 0.14] },
+  { pose = "pose:chop.hit", name = "Hit", tokens = 8, play_s = 0.45, hit = true, hold_s = 0.25, arc = [0.0, 0.10, 0.16], event = "hit" },
+  { pose = "pose:chop.lift", name = "Free", tokens = 9, play_s = 0.8, flow = true },
+]
+exit = [
+  { pose = "pose:chop.hit", name = "Last", tokens = 8, play_s = 0.45, hit = true, hold_s = 0.3, arc = [0.0, 0.10, 0.16], event = ["hit", "release"] },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 14 },
+]
+variants = [{}, { pace = 0.85 }, { play_s = { Free = 1.2, Up = 1.0 } }]
+
+[[move]]
+id = "work.stir"
+solids = [{ min = [-0.30, 0.0, 0.30], max = [0.10, 0.82, 0.75] }]
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:stir.near", name = "Grasp", tokens = 11, hold_s = 0.15, event = "attach" },
+]
+loop = [
+  { pose = "pose:stir.right", name = "Right", tokens = 7, play_s = 0.6, flow = true },
+  { pose = "pose:stir.far", name = "Far", tokens = 7, play_s = 0.6, flow = true },
+  { pose = "pose:stir.left", name = "Left", tokens = 7, play_s = 0.6, flow = true },
+  { pose = "pose:stir.near", name = "Near", tokens = 7, play_s = 0.6, flow = true },
+]
+exit = [
+  { pose = "pose:stir.near", name = "Place", tokens = 8, hold_s = 0.15, event = "release" },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 11 },
+]
+variants = [{}, { pace = 0.7 }]
+
+[[move]]
+id = "work.wipe"
+furniture = "table"
+params = { surface = 0.80, reach = 0.24 }
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:wipe.near", name = "Grasp", tokens = 11, hold_s = 0.1, event = "attach" },
+]
+loop = [
+  { pose = "pose:wipe.right", name = "Right", tokens = 7, play_s = 0.5, flow = true },
+  { pose = "pose:wipe.far", name = "Far", tokens = 7, play_s = 0.5, flow = true },
+  { pose = "pose:wipe.left", name = "Left", tokens = 7, play_s = 0.5, flow = true },
+  { pose = "pose:wipe.near", name = "Near", tokens = 7, play_s = 0.5, flow = true },
+]
+exit = [
+  { pose = "pose:wipe.near", name = "Place", tokens = 8, hold_s = 0.1, event = "release" },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 11 },
+]
+variants = [{}, { pace = 0.75 }, { pace = 0.6, shake = { Right = [0.0, 0.0, 0.05, 2.6], Left = [0.0, 0.0, 0.05, 2.6] } }]
+
+[[move]]
+id = "work.sweep"
+enter = [
+  { pose = "pose:work.stand", name = "Stand" },
+  { pose = "pose:sweep.lift", name = "Grasp", tokens = 12, hold_s = 0.15, event = "attach" },
+]
+loop = [
+  { pose = "pose:sweep.right", name = "Right", tokens = 8, play_s = 0.6 },
+  { pose = "pose:sweep.left", name = "Left", tokens = 9, play_s = 0.75 },
+  { pose = "pose:sweep.lift", name = "Lift", tokens = 8, play_s = 0.45, flow = true },
+]
+exit = [
+  { pose = "pose:sweep.lift", name = "Place", tokens = 8, hold_s = 0.15, event = "release" },
+  { pose = "pose:work.stand", name = "StandEnd", tokens = 12 },
+]
+variants = [{}, { pace = 0.8 }]
+
+[[move]]
+id = "work.write"
+solids = [{ min = [-0.6, 0.70, 0.26], max = [0.6, 0.74, 0.86] }, { min = [-0.22, 0.0, -0.25], max = [0.22, 0.48, 0.19] }]
+enter = [
+  { pose = "pose:write.sit", name = "Sit" },
+  { pose = "pose:write.dip", name = "Grasp", tokens = 12, hold_s = 0.3, event = "attach" },
+]
+loop = [
+  { pose = "pose:write.left", name = "LineA", tokens = 8, play_s = 0.8 },
+  { pose = "pose:write.right", name = "EndA", tokens = 10, play_s = 2.4, shake = [0.002, 0.0, 0.006, 3.4] },
+  { pose = "pose:write.left", name = "LineB", tokens = 7, play_s = 0.55 },
+  { pose = "pose:write.right", name = "EndB", tokens = 10, play_s = 1.9, shake = [0.002, 0.0, 0.006, 3.4] },
+  { pose = "pose:write.dip", name = "Dip", tokens = 8, play_s = 0.8, hold_s = 0.25 },
+]
+exit = [
+  { pose = "pose:write.dip", name = "Place", tokens = 9, hold_s = 0.2, event = "release" },
+  { pose = "pose:write.sit", name = "SitEnd", tokens = 12 },
+]
+variants = [{}, { pace = 0.8 }]
+
+[[move]]
+id = "work.shelf"
+solids = [{ min = [-0.60, 0.0, 0.30], max = [-0.12, 0.30, 0.75] }, { min = [-0.4, 1.52, 0.36], max = [0.7, 1.54, 0.75] }]
+enter = [{ pose = "pose:work.stand", name = "Stand" }]
+loop = [
+  { pose = "pose:shelf.let", name = "Ready", tokens = 9, play_s = 0.8, flow = true },
+  { pose = "pose:shelf.take", name = "Take", tokens = 12, play_s = 1.2, hold_s = 0.15, event = "attach", step = "rl" },
+  { pose = "pose:shelf.carry", name = "Carry", tokens = 12, play_s = 1.15, flow = true, step = "lr" },
+  { pose = "pose:shelf.put", name = "Put", tokens = 10, play_s = 0.95, hold_s = 0.15, event = "release" },
+]
+exit = [{ pose = "pose:work.stand", name = "StandEnd", tokens = 9 }]
+variants = [{}, { pace = 0.85 }]
+
+# The seated scoot, in and out: 0.20 m with the chair.
+[[move]]
+id = "seat.chair.scoot_in"
+in_place = false
+act = [
+  { pose = "pose:scoot.sit", name = "Sit" },
+  { pose = "pose:scoot.grab", name = "Grab", tokens = 9, hold_s = 0.1, step = "lr", event = "attach" },
+  { pose = "pose:scoot.hop1", name = "Hop1", tokens = 7, play_s = 0.45 },
+  { pose = "pose:scoot.feet", name = "Feet", tokens = 8, play_s = 0.6, step = "lr" },
+  { pose = "pose:scoot.hop2", name = "Hop2", tokens = 7, play_s = 0.45, hold_s = 0.1, event = "release" },
+  { pose = "pose:scoot.over.in", name = "Over", tokens = 7, play_s = 0.45, flow = true },
+  { pose = "pose:scoot.in", name = "Done", tokens = 8 },
+]
+variants = [{}, { pace = 0.85 }]
+
+[[move]]
+id = "seat.chair.scoot_out"
+in_place = false
+act = [
+  { pose = "pose:scoot.in", name = "Sit" },
+  { pose = "pose:scoot.hop2", name = "Grab", tokens = 9, hold_s = 0.1, event = "attach" },
+  { pose = "pose:scoot.push1", name = "Push1", tokens = 7, play_s = 0.45 },
+  { pose = "pose:scoot.back", name = "Feet", tokens = 8, play_s = 0.6, step = "rl" },
+  { pose = "pose:scoot.push2", name = "Push2", tokens = 7, play_s = 0.45, hold_s = 0.1, event = "release" },
+  { pose = "pose:scoot.over.out", name = "Over", tokens = 7, play_s = 0.45, flow = true },
+  { pose = "pose:scoot.sit", name = "Done", tokens = 8, step = "rl" },
+]
+variants = [{}, { pace = 0.85 }]

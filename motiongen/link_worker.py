@@ -31,7 +31,7 @@ import numpy as np
 from . import TOOL_VERSION, soma
 from .hubcheck import BODY_JOINTS
 from .links import (DEFAULT_MB_ROOT, MB_FPS, POSES_PER_TOKEN, TRIM_FRAMES, LinkJob, PieceJob, PoseRef,
-                    link_plan_line, load_links, plan_links)
+                    link_frames, link_plan_line, load_links, plan_links)
 from .poses import BODY, PoseBook, load_poses
 
 MODEL_NAME = "MotionBricks-SOMA-RP-v1"
@@ -366,6 +366,15 @@ def run_job(job: LinkJob, worker, sources: Sources, out: Path, hand_mode: str = 
     return stats
 
 
+def toward(a_local, a_root, b_local, b_root, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The poses a share `w` (n,) of the way from pose a to pose b (slerp per joint)."""
+    q = soma.mat_to_quat(np.swapaxes(a_local, -1, -2) @ b_local)
+    s = np.linalg.norm(q[:, :3], axis=-1, keepdims=True)
+    half = np.arctan2(s, q[:, 3:]) * w[:, None, None]
+    rel = np.concatenate([q[:, :3] / np.maximum(s, 1e-12) * np.sin(half), np.cos(half)], -1)
+    return a_local[None] @ soma.quat_to_mat(rel), a_root + (b_root - a_root) * w[:, None]
+
+
 def _segment(worker, ctx: tuple, tgt: tuple, tokens: tuple[int, ...], hand_mode: str, corrected: tuple[str, ...]) -> dict:
     """One MotionBricks segment ctx -> tgt (corrected take, raw miss, determinism repeat, hand step), as run_job."""
     ctx_mb, tgt_mb = worker.to_mb(*ctx), worker.to_mb(*tgt)
@@ -504,10 +513,15 @@ def run_pose_piece(job: PieceJob, worker, sources: Sources, out: Path, hand_mode
              "error": body_error(l0[f0], r0[f0], l0[f0], r0[f0])}]
     segs = []
     n = 1 + k0.hold
-    for k in job.keys[1:]:
+    for i, k in enumerate(job.keys[1:], 1):
         kl, kr, _ = sources.clip(k.ref)
         h = Sources.frame_of(k.ref, len(kl))
-        ti = [min(len(kl) - 1, h + i) for i in range(job.target_poses)]
+        ti = [min(len(kl) - 1, h + j) for j in range(job.target_poses)]
+        if k.extra.get("flow") and i + 1 < len(job.keys):  # passed, not reached: the target's frames already move on
+            nl, nr, _ = sources.clip(job.keys[i + 1].ref)
+            m = link_frames(job.keys[i + 1].tokens[0])
+            kl, kr = toward(kl[h], kr[h], nl[0], nr[0], np.arange(job.target_poses) / m)
+            ti = list(range(job.target_poses))
         tgt = (kl[ti], kr[ti]) if k.placement == "pose" else place_target(ctx, (kl[ti], kr[ti]), k.placement)
         s = _segment(worker, ctx, tgt, k.tokens, hand_mode, corrected)
         sl, sr, sc = s["local"][1:], s["root"][1:], s["contacts"][1:]
@@ -611,7 +625,7 @@ def cmd_link(args) -> int:
             "correction end deg joint / cm | ms | deterministic |", "|---|---|---|---|---|---|---|---|---|"]
     prow = ["| piece | keys | frames (segments) | key err max deg | correction max deg | penetration cm joint@frame "
             "(frames > 2 cm) | ms | deterministic |", "|---|---|---|---|---|---|---|---|"]
-    runners = {"hub_loop": run_hub_loop, "pose_piece": run_pose_piece}
+    runners = {"hub_loop": run_hub_loop, "pose_piece": run_pose_piece, "move": run_pose_piece}
     try:
         for i, job in enumerate(todo):
             s = runners.get(job.kind, run_job)(job, worker, sources, out, args.hand_mode)
