@@ -40,7 +40,8 @@ $PY -m motiongen joints                                      # rewrite soma77_jo
 
 `grade <dir> [--out grades.json] [--verdicts [verdicts.toml]]` (AG1, numpy only): physical reject gates per clip on the
 source BVH (`skate` >= 60 cm/s, `jerk` p99 >= 5000 m/s^3, turn-in-place `turn_mag` > 9 deg off the prompt and `no_step`;
-a wrong-way turn is only `mirror_candidate`) and prompt-group triage (>= 2/3 of a group's takes gated = failing).
+a wrong-way turn is only `mirror_candidate`; `facing`: a forward cycle whose pelvis or chest is turned >= 5 deg from its
+travel on average, sideways and backward moves exempt) and prompt-group triage (>= 2/3 of a group's takes gated = failing).
 Writes `<dir>/grades.json` atomically (stem -> type, gates, mirror_candidate, metrics; `_groups`), prints a table per group;
 `--verdicts` prints gated vs the owner's reject / maybe / keep. Design: Scrib's [17-autograde](https://github.com/scrib-tools/Scrib/blob/main/superfargoth/docs/research/animation/17-autograde-2026-11-12.md).
 
